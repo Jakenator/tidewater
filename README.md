@@ -13,7 +13,10 @@ Set env vars `LIVEKIT_URL` (wss://...livekit.cloud), `LIVEKIT_API_KEY`, `LIVEKIT
 In the menu, open **Play together**, pick a crew code, and have one person **Host** and the rest **Join**. The host presses *Enter the cave*, and everyone is pulled into the same cave.
 
 - The host runs the Lamplighter, the angler, the tide clock and the chest; everyone else follows the host's snapshots. The monsters go after whoever is closest.
-- Voices are positional (HRTF), dulled and dimmed by each bend of rock between you, washed in cave reverb, and gurgle when the speaker is underwater. Talking is noisy: the Lamplighter can hear it (`NETC.talk`).
+- Voices are positional (HRTF), dulled and dimmed by each bend of rock between you, washed in cave reverb, and gurgle when the speaker is underwater. Divers who are lost can't be heard in the cave, but can still hear each other.
+- Talking is noisy: normal talk carries 2.5 m to the monsters, shouting 9 m (`VOC` in index.html). The HUD voice meter shows your level and the loud mark.
+- Each crewmate's voice volume can be set in the lobby list or the pause menu (saved by name).
+- The parrot starts on the host's shoulder. Hold **Tab** to talk into its ear, let go and it flies to the nearest crewmate who isn't right beside you and repeats it, pitched up (`PARC`). Lost divers can hold Tab on the end screen and the parrot speaks for them wherever it is.
 - Press **N** to mute your microphone.
 - Testing without LiveKit: open two tabs at `/?net=local&crew=test` (BroadcastChannel instead of LiveKit; add `&tone=1` to give each crewmate a test tone through the voice chain).
 

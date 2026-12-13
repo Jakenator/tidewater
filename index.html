@@ -124,6 +124,15 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
 #lList i{width:18px;height:18px;display:inline-block;border:1px solid rgba(255,255,255,.3)}
 #lList .rd{margin-left:auto;color:var(--dim)}#lList .rd.on{color:var(--hot2)}
 .go[aria-pressed=true]{background:#7fbf6a}
+.m.vo{color:var(--dim);opacity:.5;transition:opacity .25s,color .25s;grid-template-columns:84px minmax(0,1fr);font-size:19px}
+.m.vo.talk{opacity:.85;color:var(--hot2)}.m.vo.loud{opacity:1;color:var(--hot)}.m.vo.off{opacity:.35}
+.m.vo i{height:7px;position:relative;border-color:rgba(255,255,255,.25)}.m.vo b{transition:width .05s linear}
+.m.vo u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--hot);opacity:.8}
+#parHud{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);color:var(--hot2);font-size:21px;letter-spacing:.06em;text-shadow:0 0 4px #000,0 0 8px #000;white-space:nowrap}
+#ghostNote{color:var(--sea)}
+.vol{width:96px;accent-color:var(--hot);margin:0}
+#lList .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#lList .rd{margin-left:0;min-width:7ch;text-align:right}
+.volL{list-style:none;padding:0;margin:4px 0 8px;font-size:20px;color:var(--dim)}.volL li{display:flex;align-items:center;gap:12px;padding:3px 0}.volL li span{min-width:12ch}
 .swatches{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
 .swatches button{width:46px;height:46px;border:2px solid var(--line);cursor:pointer;padding:0}
 .swatches button[aria-pressed=true]{border-color:var(--hot);outline:2px solid var(--hot);outline-offset:2px}
@@ -182,6 +191,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
       <b>Space / C</b><span>Swim up / dive</span>
       <b>V</b><span>Third-person view (preview)</span>
       <b>N</b><span>Mute your microphone (in a crew)</span>
+      <b>Tab</b><span>Hold to talk to the parrot, let go to send it (in a crew)</span>
       <b>Esc</b><span>Pause</span>
     </div>
     <div class="row"><button class="small back">Back</button></div>
@@ -215,9 +225,11 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
     <div id="depth"></div>
     <div class="m" id="mStr" hidden><span>Strength</span><i><b></b></i></div>
     <div class="m" id="mBr" hidden><span>Breath</span><i><b></b></i></div>
+    <div class="m vo" id="mVo" hidden><span>Voice</span><i><b></b><u></u></i></div>
   </div>
   <div id="dbg" hidden></div>
   <div id="prompt"></div>
+  <div id="parHud" hidden></div>
   <div id="hint">Left click: lantern · right click: ready the stone, then left click to scratch · E: pick up or put down</div>
 </div>
 
@@ -227,6 +239,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
     <p>The tide waits while you do. Click to step back into the cave.</p>
     <p style="color:var(--dim)">Hold left click to lift your lantern. Hold right click to ready the stone: a ring shows where it will touch. Keep holding and press left click to scratch. Push the stone to the edge of the screen to turn. Crouch (C, or hold Ctrl) to reach the floor. Your stone wears down as you use it, and smaller stones scratch thinner lines. Find the captain's chest in the shaft of light and carry it back to the rowboat. E picks it up and puts it down. It's heavy: you move and swim slower, swimming tires you fast, and the Lamplighter can hear you from further away. Once the water is past your waist, the Lamplighter sits down where he is and waits: don't come within arm's reach. Something else comes in with the tide. It can't see, but it hears anything that breaks the surface. Wading and swimming on top draw it, and swimming underwater doesn't.</p>
     <p id="lockNote" hidden style="color:var(--hot2)">Your mouse wasn't captured that time. Wait a moment and click Back to the cave again. If it keeps slipping, you can play without capturing it.</p>
+    <div id="pVol" hidden><p class="sect">Crew voices</p><ul id="pVolL" class="volL"></ul></div>
     <div class="row"><button class="go" id="resume">Back to the cave</button><button class="small" id="quit">Leave to menu</button><button class="small" id="noLockBtn">Play without capturing the mouse</button></div>
   </div>
 </div>
@@ -273,6 +286,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
     <h2 id="endTitle">You made it out</h2>
     <p id="endStats"></p>
     <p id="netEnd"></p>
+    <p id="ghostNote" hidden></p>
     <div class="maps">
       <figure><canvas id="mapYou"></canvas><figcaption>Where you walked.</figcaption></figure>
       <figure><canvas id="mapTrue"></canvas><figcaption>The way out.</figcaption></figure>
@@ -514,7 +528,7 @@ function makePirate(){
     R.vx+=(-30*R.ax-3*R.vx+cs*amp*1.2)*dt;R.ax+=R.vx*dt;lan.rotation.set(R.ax,0,0);
   }
   root.rotation.order='YXZ';
-  return{root,arms,lan,glass:lg,stone:stn,head,update,setFP:b=>fp.forEach(o=>o.visible=!b),look:i=>{const L=LOOKS[i]||LOOKS[0];for(const k in L)if(C[k])C[k].color.setHex(L[k])}};
+  return{root,arms,lan,glass:lg,stone:stn,head,chest,update,setFP:b=>fp.forEach(o=>o.visible=!b),look:i=>{const L=LOOKS[i]||LOOKS[0];for(const k in L)if(C[k])C[k].color.setHex(L[k])}};
 }
 const ME=makePirate();ME.look(LOOK);scene.add(ME.root);ME.setFP(true);ME.root.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
 camera.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
@@ -1017,7 +1031,7 @@ function startGame(cfg,lockNow){
   const ft=floodTimes(maze.cells,cfg.cx,maze.pathLen);G.grace=ft.grace;G.rate=(WAIST+.06)/ft.tw;
   {const tl=[0,.35,1.12,1.3,1.8][cfg.test||0];if(tl)G.t=G.grace+(tl+.06)/G.rate}G.swim=false;G.stillT=0;
   G.crouch=false;SCR.stone=1;GRAB.on=false;GRAB.show=false;GRAB.t=0;G.flash=0;G.shake=0;G.chaseK=0;G.trail=[P.x,P.z];G.lastTrail=[P.x,P.z];G.visited=new Set();MB.l=MB.r=false;HS.pyaw=G.yaw;HS.ppitch=G.pitch;DEATH.on=false;angHide();spawnMonster();spawnRats();
-  $('menu').hidden=true;$('lobby').hidden=true;$('crew').hidden=true;$('end').hidden=true;$('pause').hidden=true;$('hud').hidden=false;$('hint').style.opacity=1;
+  $('menu').hidden=true;$('lobby').hidden=true;$('crew').hidden=true;$('end').hidden=true;$('pause').hidden=true;$('hud').hidden=false;$('hint').style.opacity=1;$('hint').textContent='Left click: lantern · right click: ready the stone, then left click to scratch · E: pick up or put down'+(NET.on?' · hold Tab: talk to the parrot':'');
   G.phase='play';say('Somewhere inside, a shaft of light falls on the captain\'s chest. Bring it back to the boat. Scratch the rock so you know where you\'ve been.');
   netOnStart();
   if(lockNow)lock();
@@ -1026,7 +1040,7 @@ function startGame(cfg,lockNow){
 function lockFailed(){if(document.pointerLockElement)return;if(G.phase==='play')pause();$('lockNote').hidden=false}
 function lock(){if(noLock){resume();return}try{const p=canvas.requestPointerLock();if(p&&p.catch)p.catch(lockFailed)}catch(e){lockFailed()}}
 function resume(){if(G.phase==='play'||G.phase==='paused'){G.phase='play';$('pause').hidden=true;last=performance.now()}}
-function pause(){if(G.phase!=='play')return;G.phase='paused';MB.l=MB.r=false;$('cur').hidden=true;$('pause').hidden=false;sound(0,400);scratchSound(0)}
+function pause(){if(G.phase!=='play')return;G.phase='paused';volPanel();MB.l=MB.r=false;$('cur').hidden=true;$('pause').hidden=false;sound(0,400);scratchSound(0)}
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;if(locked){$('lockNote').hidden=true;resume()}else if(G.phase==='play'&&!noLock)pause()});
 document.addEventListener('pointerlockerror',lockFailed);
 addEventListener('blur',()=>{keys={};MB.l=MB.r=false;pause()});
@@ -1465,7 +1479,7 @@ function update(dt){
   if(Math.hypot(P.x-G.lastTrail[0],P.z-G.lastTrail[1])>.6&&G.trail.length<16000){G.trail.push(P.x,P.z);G.lastTrail=[P.x,P.z]}
   const moved=Math.hypot(P.x-ox,P.z-oz);G.spdNow+=(moved/Math.max(dt,.001)-G.spdNow)*Math.min(1,dt*10);
   G.velX+=((P.x-ox)/Math.max(dt,.001)-G.velX)*Math.min(1,dt*6);G.velZ+=((P.z-oz)/Math.max(dt,.001)-G.velZ)*Math.min(1,dt*6);
-  {const H=MC.hear,mv=G.spdNow>.5;let nz=0;if(G.mode==='stand'){if(mv)nz=crouch?H.crouch:(G.spdNow>3.6?H.run:H.walk)}else nz=mv?H.swim:H.swim*.4;if(SCR.contact)nz=Math.max(nz,H.scratch);if(CHEST.held&&mv)nz=Math.max(nz,crouch?CARRY.clank*.4:CARRY.clank);if(NET.talk)nz=Math.max(nz,NETC.talk);if(camY<lv-.02)nz*=.4;G.noise=nz}
+  {const H=MC.hear,mv=G.spdNow>.5;let nz=0;if(G.mode==='stand'){if(mv)nz=crouch?H.crouch:(G.spdNow>3.6?H.run:H.walk)}else nz=mv?H.swim:H.swim*.4;if(SCR.contact)nz=Math.max(nz,H.scratch);if(CHEST.held&&mv)nz=Math.max(nz,crouch?CARRY.clank*.4:CARRY.clank);if(NET.on)nz=Math.max(nz,VO.r,parNoise());if(camY<lv-.02)nz*=.4;G.noise=nz}
   if(G.mode==='stand'){G.bobT+=moved*2.4;camY+=((crouch?.98:EYE)+Math.sin(G.bobT)*(crouch?.025:.045)-camY)*Math.min(1,dt*8)}
   const airL=ceilingAt(P.x,P.z)-.25;
   if(G.mode==='swim'){const surf=Math.min(lv+.22,airL)+Math.sin(G.t*1.7)*.035;
@@ -1785,6 +1799,7 @@ function angPickPatrol(){const N=M.N,cs=[];for(let c=0;c<N*N;c++)if(M.foot[c])cs
 function surfaceNoise(){const lv=G.level;if(lv<.3)return 0;const under=camY<lv-.02,mv=G.spdNow>.35;let r=0;
   if(!under){if(G.mode==='swim'||G.mode==='sink')r=mv?(G.spdNow>2.1?ANGC.swimHard:ANGC.swim):ANGC.tread;else if(mv)r=(G.spdNow>3.6||(keys.ShiftLeft||keys.ShiftRight)?ANGC.wadeRun:ANGC.wade)*clamp(lv/WAIST,.4,1.2)}
   if(G.wasUnder&&!under)G.splashT=.35;G.wasUnder=under;if(G.splashT>0){G.splashT-=1/60;r=Math.max(r,ANGC.splash)}
+  if(NET.on&&!under)r=Math.max(r,VO.r,parNoise());   // your voice (and the parrot's) above water
   return r}
 function angStep(tx,tz,spd,dt){const dx=tx-ANG.x,dz=tz-ANG.z,L=Math.hypot(dx,dz);if(L<.05)return L;let want=Math.atan2(dx,dz),da=want-ANG.yaw;da=Math.atan2(Math.sin(da),Math.cos(da));
   ANG.yaw+=clamp(da,-2.4*dt,2.4*dt);const k=Math.abs(da)>1.4?.35:1,s=Math.min(L,spd*dt*k);_rpt.x=ANG.x+dx/L*s;_rpt.z=ANG.z+dz/L*s;
@@ -2021,7 +2036,7 @@ addEventListener('resize',resize);
 // applies the host's snapshots. Each player sends their own position. Voices are placed in 3D at each diver's head,
 // muffled through rock, washed in cave reverb, and gurgled when the speaker is underwater.
 // ?net=local swaps LiveKit for a BroadcastChannel between tabs of one browser (testing; add &tone=1 for test tones).
-const NETC={talk:5,sendHz:15,worldHz:12,voiceMax:45,timeout:8};   // talk: how far your voice carries to the Lamplighter (m), like walking
+const NETC={sendHz:15,worldHz:12,voiceMax:45,timeout:8};   // how far the monsters hear your voice: VOC, below
 const _enc=new TextEncoder(),_dec=new TextDecoder(),_nq=new URLSearchParams(location.search);
 NET.local=_nq.get('net')==='local';NET.tone=_nq.get('tone')==='1';
 NET.none={id:'',name:'',st:{x:-1e4,z:-1e4,y:EYE,n:0,sn:0,c:0,vx:0,vz:0,l:0,m:'stand',s:0,yaw:0,p:0}};
@@ -2054,13 +2069,13 @@ async function netConnect(asHost){if(NET.on||NET.busy)return;NET.stEl=$(asHost?'
       try{await R.startAudio()}catch(e){}
       try{await R.localParticipant.setMicrophoneEnabled(true)}catch(e){NET.noMic=true}}
     Object.assign(NET,{on:true,host:asHost,name,code:room,round:0,hostId:asHost?NET.id:'',live:false,muted:false,ready:false,cave:asHost?caveDesc():'',sT:0,wTk:0,hT:0});
-    netUI();netSend({k:'hello'},true);NET.stEl=$('lStatus');showLobby();
+    netUI();netSend({k:'hello'},true);NET.stEl=$('lStatus');showLobby();voLocalMic();
     if(NET.noMic)say('No microphone found: you can listen but not talk.');
   }catch(e){netReset('Couldn\'t connect: '+(e&&e.message||e))}
   NET.busy=false}
 function netLeave(){if(NET.room)NET.room.disconnect();netReset('Left the crew.')}
 function netReset(msg){const r=NET.room;NET.room=null;if(NET.bc){NET.bc.close();NET.bc=null}
-  for(const id of[...NET.peers.keys()])netGone(id);Object.assign(NET,{on:false,host:false,live:false,tgt:null,mon:null,ang:null,wAt:0,talk:false});
+  for(const id of[...NET.peers.keys()])netGone(id);Object.assign(NET,{on:false,host:false,live:false,tgt:null,mon:null,ang:null,wAt:0,talk:false,round:0});parReset(null);
   if(r)try{r.disconnect()}catch(e){}netUI();$('netHud').textContent='';
   if(G.phase==='lobby'||NET.stEl===$('lStatus')){NET.stEl=null;if(G.phase==='lobby'){G.phase='menu';$('lobby').hidden=true;showScr('sMain')}}netStatus(msg||'')}
 function netMute(){NET.muted=!NET.muted;if(NET.room)NET.room.localParticipant.setMicrophoneEnabled(!NET.muted).catch(()=>{});say(NET.muted?'Your microphone is off (N).':'Your microphone is on.');netHud()}
@@ -2088,11 +2103,12 @@ function netRender(dt){if(!NET.on)return;const inGame=G.phase==='play'||G.phase=
     B.update(dt,{speed:s.s||0,crouch:p.c,swim:s.m!=='stand'?1:0,lantern:s.l||0,aimW:null,pitch:s.p||0,t:T});
     const under=s.u;p.light.intensity=(1.1+.6*(s.l||0))*(under?.5:1)*(1+Math.sin(T*13+p.x)*.03);p.light.distance=under?4:6.5;
     p.label.position.set(p.x,(s.m==='stand'?0:p.y-1.62)+(s.c?1.45:2.02),p.z);
-    if(NET.chest.h===p.id&&!NET.chest.ld){const C=CHEST,fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw);if(C.o.parent!==scene)scene.add(C.o);C.o.position.set(p.x+fx*.42,.78+(p.y-EYE)*.9,p.z+fz*.42);C.o.rotation.set(0,p.yaw,0);C.o.scale.setScalar(.85)}}}
+    if(NET.chest.h===p.id&&!NET.chest.ld){const C=CHEST,fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw);if(C.o.parent!==scene)scene.add(C.o);C.o.position.set(p.x+fx*.42,.78+(p.y-EYE)*.9,p.z+fz*.42);C.o.rotation.set(0,p.yaw,0);C.o.scale.setScalar(.85)}}
+  parRender(dt)}
 function netHud(){if(!NET.on){$('netHud').textContent='';return}const L=['Crew "'+NET.code+'"'+(NET.host?' · you host':'')];
-  L.push(NET.name+' (you)'+(NET.muted||NET.noMic?' · mic off [N]':NET.talk?' · talking':''));
+  L.push(NET.name+' (you)'+(NET.muted||NET.noMic?' · mic off [N]':VO.loud?' · loud':NET.talk?' · talking':'')+(PAR.h===NET.id&&PAR.st!=='off'?' · parrot':''));
   for(const p of NET.peers.values()){const sp=NET.room&&NET.room.remoteParticipants.get(p.id),dead=p.st&&p.st.r===NET.round&&!p.st.a&&G.phase!=='menu';
-    L.push(p.name+(p.id===NET.hostId?' (host)':'')+(dead?' · lost':'')+(sp&&sp.isSpeaking?' · talking':''))}
+    L.push(p.name+(p.id===NET.hostId?' (host)':'')+(dead?' · lost':'')+(sp&&sp.isSpeaking&&!dead?' · talking':'')+(PAR.h===p.id&&PAR.st!=='off'?' · parrot':''))}
   $('netHud').textContent=L.join('\n')}
 
 // ---------- messages ----------
@@ -2106,6 +2122,8 @@ function netRecv(data,from,name){let m;try{m=JSON.parse(data)}catch(e){return}if
     case 'kill':if(!NET.host&&from===NET.hostId)netKilled(m.kind);break;
     case 'creq':if(NET.host)hostChest(m.q,from);break;
     case 'chest':if(!NET.host&&from===NET.hostId)chestApply(m.c);break;
+    case 'pa':clipRecv(m,from);break;
+    case 'pf':case 'pn':case 'pg':case 'ph':parRecv(m,from);break;
     case 's':if(m.r===NET.round&&(G.phase==='play'||G.phase==='paused'||G.phase==='end'))scrRecv(m.q);break;
   }}
 // ---------- scratches: everyone's marks on the rock are shared ----------
@@ -2115,13 +2133,13 @@ const _sa=new THREE.Vector3(),_sb=new THREE.Vector3(),_sn=new THREE.Vector3();
 function scrRecv(q){if(!Array.isArray(q))return;for(let i=0;i+9<q.length;i+=10){_sa.set(q[i],q[i+1],q[i+2]);_sb.set(q[i+3],q[i+4],q[i+5]);_sn.set(q[i+6],q[i+7],q[i+8]);scrQuad(_sa,_sb,_sn,q[i+9])}
   if(NET.host)for(const v of q)NET.scrAll.push(v)}
 function scrSendAll(q,to){for(let i=0;i<q.length;i+=1200)netSend({k:'s',r:NET.round,q:q.slice(i,i+1200)},true,to)}
-function netStartMsg(){return{k:'start',cfg:G.cfg,t:G.t,r:NET.round,c:NET.chest}}
+function netStartMsg(){return{k:'start',cfg:G.cfg,t:G.t,r:NET.round,c:NET.chest,ph:PAR.st==='fly'?PAR.to:PAR.h}}
 // called from startGame()
 function netOnStart(){if(!NET.on)return;NET.ready=false;$('lobby').hidden=true;NET.scrOut=[];NET.scrAll=[];NET.mon=NET.ang=null;NET.wAt=0;NET.loaded=false;NET.tgt=null;
-  if(NET.host){NET.round++;NET.live=true;NET.chest={h:null,ld:0,mv:0};NET.peers.forEach(p=>p.dyingT=0);netSend(netStartMsg(),true)}
+  if(NET.host){NET.round++;NET.live=true;NET.chest={h:null,ld:0,mv:0};NET.peers.forEach(p=>p.dyingT=0);parReset(NET.id);netSend(netStartMsg(),true)}
   $('netEnd').textContent=''}
 function netStartClient(m,from){NET.hostId=from;NET.round=m.r;audioOn();startGame(m.cfg,false);G.t=m.t;NET.wT=m.t;NET.wAt=performance.now();
-  $('seed').value=m.cfg.seed;if(m.c&&(m.c.mv||m.c.h||m.c.ld))chestApply(m.c);else NET.chest=m.c||{h:null,ld:0,mv:0};
+  parReset(m.ph||from);$('seed').value=m.cfg.seed;if(m.c&&(m.c.mv||m.c.h||m.c.ld))chestApply(m.c);else NET.chest=m.c||{h:null,ld:0,mv:0};
   pause();say('Your crew is going in. Click to join them.')}
 function netOnEnd(won){if(!NET.on)return;
   if(NET.host){if(won)NET.live=false;
@@ -2131,18 +2149,18 @@ function netOnEnd(won){if(!NET.on)return;
 function netKilled(kind){if(G.phase==='paused'){G.phase='play';$('pause').hidden=true}if(G.phase!=='play'||GRAB.on||DEATH.on)return;
   if(kind==='grab')startGrab();else if(kind==='drown')startDrown();else startChomp()}
 function playerMsg(){const a=G.phase==='play'||G.phase==='paused'?1:0;
-  return{k:'p',r:NET.round,a,lk:LOOK,rd:NET.ready?1:0,x:r3(P.x),z:r3(P.z),y:r3(camY),yaw:r3(G.yaw),p:r3(G.pitch),m:G.mode,c:G.crouchOn?1:0,s:r3(G.spdNow||0),l:r3(HS.raise),n:r3(G.noise||0),vx:r3(G.velX||0),vz:r3(G.velZ||0),sn:r3(G.sn||0),u:camY<G.level-.02?1:0}}
+  return{k:'p',r:NET.round,a,lk:LOOK,rd:NET.ready?1:0,x:r3(P.x),z:r3(P.z),y:r3(camY),yaw:r3(G.yaw),p:r3(G.pitch),m:G.mode,c:G.crouchOn?1:0,s:r3(G.spdNow||0),l:r3(HS.raise),n:r3(G.noise||0),vx:r3(G.velX||0),vz:r3(G.velZ||0),sn:r3(G.sn||0),u:camY<G.level-.02?1:0,pl:REC.on&&!REC.ghost?1:0}}
 function worldMsg(){const m=MON.ready?{v:MON.obj.visible?1:0,x:r3(MON.x),z:r3(MON.z),y:r3(MON.y||0),yaw:r3(MON.yaw),st:MON.state,sp:r3(MON.spd),af:r3(MON.af||0),rf:r3(MON.rf||0),sk:r3(MON.sitK||0),lk:r3(MON.look||0),gt:r3(MON.grabT||0)}:null;
   return{k:'w',t:r3(G.t),r:NET.round,m,a:{on:ANG.on?1:0,x:r3(ANG.x),z:r3(ANG.z),yaw:r3(ANG.yaw),st:ANG.state,red:r3(ANG.red),cT:r3(ANG.cT||0),sp:r3(ANG.spd||0),hd:r3(ANG.heard||0),hr:r3(ANG.hearR||0)}}}
 function netTick(dt){
   if(G.phase==='play')G.sn=surfaceNoise();
-  NET.talk=!!(NET.room&&!NET.muted&&!NET.noMic&&NET.room.localParticipant.isSpeaking&&G.phase==='play');
+  voUpdate(dt);parTick(dt);
   // the tide clock follows the host's
   if(!NET.host&&NET.wAt&&(G.phase==='play'||G.phase==='paused')&&!DEATH.on&&!GRAB.on){const tgt=NET.wT+(performance.now()-NET.wAt)/1000,e=tgt-G.t;if(Math.abs(e)>1.5)G.t=tgt;else G.t+=e*Math.min(1,dt*2)}
   NET.sT-=dt;if(NET.sT<=0){NET.sT=1/NETC.sendHz;netSend(playerMsg(),false)}
   NET.scT=(NET.scT||0)-dt;if(NET.scT<=0&&NET.scrOut.length){NET.scT=.2;const q=NET.scrOut;NET.scrOut=[];if(NET.host)for(const v of q)NET.scrAll.push(v);scrSendAll(q)}
   if(NET.host&&NET.live){NET.wTk-=dt;if(NET.wTk<=0){NET.wTk=1/NETC.worldHz;netSend(worldMsg(),false)}}
-  NET.hT-=dt;if(NET.hT<=0){NET.hT=.4;netHud();const now=performance.now();for(const p of[...NET.peers.values()])if(NET.local&&now-p.seen>NETC.timeout*1000)netGone(p.id)}
+  NET.hT-=dt;if(NET.hT<=0){NET.hT=.4;netHud();parHud();const now=performance.now();for(const p of[...NET.peers.values()])if(NET.local&&now-p.seen>NETC.timeout*1000)netGone(p.id)}
   netAudio(dt)}
 // the host keeps the cave alive while it is paused or dead
 function hostWorld(dt){G.t+=dt;const lv=G.t<G.grace?-.06:Math.min(CEIL+.3,-.06+(G.t-G.grace)*G.rate);G.level=lv;
@@ -2220,7 +2238,8 @@ function netAudio(dt){if(!AC)return;const L=AC.listener,cp=camera.position;camer
   else{L.setPosition(cp.x,cp.y,cp.z);L.setOrientation(_nv.x,_nv.y,_nv.z,0,1,0)}
   const now=AC.currentTime,inCave=(G.phase==='play'||G.phase==='paused')&&M,lUnder=camY<G.level-.02&&G.phase==='play',myCell=M?cellOf(P.x,P.z):-1;
   for(const p of NET.peers.values()){const c=p.ch;if(!c)continue;const s=p.st;let f=16000,gain=1,send=0,lf=0,lt=0;
-    if(inCave&&s&&s.r===NET.round&&s.a){setPos(c.pan,p.x,p.y,p.z);const d=Math.hypot(p.x-P.x,p.z-P.z);
+    if(inCave&&!(s&&s.r===NET.round&&s.a))gain=0;   // the lost (and anyone not in this dive) can't be heard in the cave: only through the parrot
+    else if(inCave){setPos(c.pan,p.x,p.y,p.z);const d=Math.hypot(p.x-P.x,p.z-P.z);
       c.occT-=dt;if(c.occT<=0){c.occT=.25;c.los=d<NETC.voiceMax&&clearPath(P.x,P.z,p.x,p.z,.05);
         // how many cells of rock-bend lie between you: the cave carries a voice round corners, dimmer and duller with each one
         const pc=cellOf(p.x,p.z);if(myCell>=0&&pc>=0){if(_bfsN.c!==myCell){_bfsN.c=myCell;_bfsN.D=bfsFrom(M,myCell)}c.cells=_bfsN.D[pc]>=0?_bfsN.D[pc]:9}else c.cells=c.los?0:3}
@@ -2230,7 +2249,204 @@ function netAudio(dt){if(!AC)return;const L=AC.listener,cp=camera.position;camer
       if(lUnder){f=Math.min(f,620);send*=.5;gain*=.8}               // you're underwater: everything through the water
       if(d>NETC.voiceMax)gain=0}
     else setPos(c.pan,camera.position.x,camera.position.y,camera.position.z+.01);   // lobby / end screen: plain voice
-    c.lp.frequency.setTargetAtTime(f,now,.08);c.g.gain.setTargetAtTime(gain,now,.08);c.send.gain.setTargetAtTime(send,now,.12);c.lf.gain.setTargetAtTime(lf,now,.1);c.lt.gain.setTargetAtTime(lt,now,.1)}}
+    gain*=pVol(p);c.lp.frequency.setTargetAtTime(f,now,.08);c.g.gain.setTargetAtTime(gain,now,.08);c.send.gain.setTargetAtTime(send,now,.12);c.lf.gain.setTargetAtTime(lf,now,.1);c.lt.gain.setTargetAtTime(lt,now,.1)}}
+
+// ---------- your voice: how loud you are, how far the monsters hear it, the HUD meter ----------
+// talkDb: below this you're silent. loudDb: at or over it you're shouting (the tick on the meter).
+// talkR / loudR: how far the Lamplighter hears you (m); the angler hears the same when your head is above water.
+const VOC={talkDb:-46,loudDb:-24,talkR:2.5,loudR:9,hold:.45};
+const VO={an:null,src:null,track:null,buf:new Float32Array(1024),db:-90,r:0,hold:0,loud:false,fake:null,chk:0};
+function micTrack(){if(NET.room){const LK=window.LivekitClient,pub=LK&&NET.room.localParticipant.getTrackPublication(LK.Track.Source.Microphone);return pub&&pub.track&&pub.track.mediaStreamTrack||null}return VO.fake}
+// ?net=local has no LiveKit: use the browser's microphone directly, or a test tone with &tone=1
+async function voLocalMic(){if(!NET.local||VO.fake)return;try{const s=await navigator.mediaDevices.getUserMedia({audio:true});VO.fake=s.getAudioTracks()[0]}
+  catch(e){if(NET.tone&&AC){const o=AC.createOscillator(),g=AC.createGain(),d=AC.createMediaStreamDestination();o.frequency.value=220;g.gain.value=.05;o.connect(g).connect(d);o.start();VO.fake=d.stream.getAudioTracks()[0];VO.fakeG=g}}}
+function voInit(){const t=micTrack();if(!AC||!t||VO.track===t)return;if(VO.src)try{VO.src.disconnect()}catch(e){}
+  VO.track=t;VO.src=AC.createMediaStreamSource(new MediaStream([t]));VO.an=AC.createAnalyser();VO.an.fftSize=1024;VO.src.connect(VO.an)}
+function voUpdate(dt){VO.chk-=dt;if(VO.chk<=0){VO.chk=.5;voInit()}
+  let db=-90;if(VO.an&&!NET.muted&&VO.track&&VO.track.enabled&&VO.track.readyState==='live'){VO.an.getFloatTimeDomainData(VO.buf);let s=0;for(let i=0;i<VO.buf.length;i++)s+=VO.buf[i]*VO.buf[i];db=10*Math.log10(s/VO.buf.length+1e-12)}
+  if(VO.testDb!=null)db=VO.testDb;   // tests
+  VO.db=db>VO.db?db:Math.max(db,VO.db-dt*40);
+  const live=G.phase==='play'&&!DEATH.on&&!GRAB.on,want=!live?0:VO.db>=VOC.loudDb?VOC.loudR:VO.db>=VOC.talkDb?VOC.talkR:0;
+  if(want>=VO.r){VO.r=want;VO.hold=VOC.hold}else{VO.hold-=dt;if(VO.hold<=0)VO.r=want}
+  VO.loud=VO.r>=VOC.loudR;NET.talk=VO.r>0;voHud()}
+function voHud(){const el=$('mVo'),on=NET.on&&(G.phase==='play'||G.phase==='paused');el.hidden=!on;if(!on)return;
+  const off=NET.muted||!VO.an,k=off?0:clamp((VO.db+60)/60,0,1);el.querySelector('b').style.width=(k*100).toFixed(1)+'%';
+  el.className='m vo'+(off?' off':VO.loud?' loud':VO.r>0?' talk':'');el.firstChild.textContent=off?'Mic off':VO.loud?'Loud':'Voice'}
+$('mVo').querySelector('u').style.left=((VOC.loudDb+60)/60*100)+'%';
+
+// ---------- how loud each crewmate is to you (saved by name) ----------
+function pVol(p){const v=p&&NET.vol[p.name];return v==null?1:v}
+function volInput(id){const r=document.createElement('input');r.type='range';r.min=0;r.max=150;r.step=5;r.className='vol';
+  const p=()=>NET.peers.get(id);r.value=Math.round(pVol(p())*100);r.setAttribute('aria-label','Voice volume of '+(p()||{}).name);r.title='Their voice volume';
+  r.addEventListener('input',()=>{const q=p();if(!q)return;NET.vol[q.name]=r.value/100;saveNet({vol:NET.vol});document.querySelectorAll('input.vol[data-id="'+id+'"]').forEach(o=>{if(o!==r)o.value=r.value})});
+  r.dataset.id=id;return r}
+function volPanel(){const box=$('pVol'),ul=$('pVolL');box.hidden=!NET.on||!NET.peers.size;if(box.hidden)return;ul.textContent='';
+  for(const p of NET.peers.values()){const li=document.createElement('li'),nm=document.createElement('span');nm.textContent=p.name;li.append(nm,volInput(p.id));ul.append(li)}}
+
+// ---------- the parrot ----------
+// It rides on one diver's shoulder (the host's, at the start of each dive). Hold Tab and it stretches over to listen;
+// let go and it flies to the nearest crewmate who isn't right beside you and says it back to them in a parrot's pitch.
+// A diver who's been lost can still hold Tab: the parrot speaks for them wherever it is.
+const PARC={near:3,speed:9.5,flyY:2.4,maxRec:10,rate:1.5,speakR:4,sr:12000,chunk:9000};
+// near: closer than this (m) is "right next to you", so it refuses. speed: m/s (a run is 5.2). rate: playback speed, which is the pitch-up.
+// speakR: how far the monsters hear the parrot talking on your shoulder (m). sr: recording sample rate. maxRec: seconds.
+function makeParrot(){const mat=c=>new THREE.MeshPhongMaterial({color:c,shininess:12,flatShading:true});
+  const C={red:mat(0xc8261e),yel:mat(0xe8b530),blu:mat(0x2a5bb8),face:mat(0xeee6d6),beak:mat(0xd9cfb8),dark:mat(0x221c18),eye:mat(0x0c0a09),foot:mat(0x5a4a40)};
+  const Bx=(w,h,d,m,x,y,z,p,rx,ry,rz)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.rotation.set(rx||0,ry||0,rz||0);p.add(o);return o};
+  const J=(p,x,y,z)=>{const o=new THREE.Object3D();o.position.set(x,y,z);p.add(o);return o};
+  const root=new THREE.Object3D();root.rotation.order='YXZ';const body=J(root,0,.02,0);body.rotation.x=-.25;
+  Bx(.085,.15,.09,C.red,0,.08,0,body);Bx(.07,.1,.02,C.red,0,.07,.045,body);Bx(.02,.02,.02,C.foot,.025,-.005,.02,body);Bx(.02,.02,.02,C.foot,-.025,-.005,.02,body);
+  const tail=J(body,0,.02,-.04);Bx(.045,.2,.012,C.red,0,-.1,-.01,tail,-.35);Bx(.03,.17,.012,C.blu,0,-.1,-.02,tail,-.3);
+  const wings=[];for(const s of[1,-1]){const w=J(body,.046*s,.14,0);Bx(.014,.13,.085,C.red,.004*s,-.045,-.005,w);Bx(.012,.07,.08,C.yel,.006*s,-.09,-.008,w);Bx(.01,.08,.07,C.blu,.007*s,-.14,-.012,w);wings.push({w,s})}
+  const neck=J(body,0,.155,.012),nk=Bx(.05,1,.05,C.red,0,.5,0,neck);
+  const head=new THREE.Object3D();root.add(head);
+  Bx(.07,.07,.08,C.red,0,0,0,head);for(const s of[1,-1]){Bx(.008,.04,.045,C.face,.036*s,-.002,.012,head);Bx(.01,.014,.014,C.eye,.041*s,.006,.016,head)}
+  const up=new THREE.Mesh(new THREE.CylinderGeometry(0,.024,.055,4),C.beak);up.rotation.set(Math.PI/2+.45,Math.PI/4,0);up.position.set(0,-.004,.058);head.add(up);
+  const jaw=J(head,0,-.018,.03);Bx(.03,.018,.035,C.dark,0,-.008,.016,jaw);
+  root.scale.setScalar(1.3);root.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
+  return{root,body,tail,wings,neck,nk,head,jaw,k:0,kv:0,len:.05}}
+const PAR={o:makeParrot(),st:'off',h:null,to:null,clip:null,pos:new THREE.Vector3(),vel:new THREE.Vector3(),yaw:0,roll:0,pitch:0,fT:0,shake:0,tilt:0,tiltT:1,q:[],cur:null,flow:null,flowKey:-1,gone:0};
+scene.add(PAR.o.root);PAR.o.root.visible=false;
+const CLIPS=new Map(),REC={on:false,ghost:false,t:0,n:0,out:null};let _clipN=0;
+const _pa=new THREE.Vector3(),_pb=new THREE.Vector3(),_pc=new THREE.Vector3(),_pq=new THREE.Quaternion(),_pq2=new THREE.Quaternion(),_pm=new THREE.Matrix4(),_pU=new THREE.Vector3(0,1,0);
+const meAlive=()=>(G.phase==='play'||G.phase==='paused')&&!DEATH.on&&!GRAB.on;
+const crewAlive=()=>{for(const p of NET.peers.values())if(peerOn(p))return true;return false};
+const lostNow=()=>NET.on&&NET.round>0&&G.phase==='end'&&!NET.loaded&&crewAlive();
+// where the holder's shoulder is; also gives their facing
+function shoulderOf(id,out){if(id===NET.id){ME.chest.localToWorld(out.set(-.19,.31,-.01));return ME.root.rotation.y}
+  const p=NET.peers.get(id);if(!p)return null;if(p.body&&p.body.root.visible){p.body.chest.localToWorld(out.set(-.19,.31,-.01));return p.body.root.rotation.y}
+  if(!p.st)return null;out.set(p.st.x,(p.st.m==='stand'?0:p.st.y-1.62)+1.58,p.st.z);return(p.st.yaw||0)+Math.PI}
+function livingNear(x,z,minD,skip){let best=null,bd=1e9;
+  if(meAlive()&&skip!==NET.id){const d=Math.hypot(P.x-x,P.z-z);if(d>=minD&&d<bd){bd=d;best=NET.id}}
+  for(const p of NET.peers.values()){if(p.id===skip||!peerOn(p)||(p.dyingT&&T-p.dyingT<8))continue;const d=Math.hypot(p.x-x,p.z-z);if(d>=minD&&d<bd){bd=d;best=p.id}}
+  return best}
+function parReset(h){Object.assign(PAR,{st:h?'perch':'off',h:h||null,to:null,clip:null,q:[],shake:0,gone:0});if(PAR.cur)parStop();if(h&&shoulderOf(h,PAR.pos)===null)PAR.pos.set(P.x,1.6,P.z);REC.on&&recStop()}
+
+// recording: the mic, averaged down to 12 kHz, 8-bit mu-law (about 12 KB a second)
+const muEnc=x=>{const s=clamp(x,-1,1);return Math.round((Math.sign(s)*Math.log1p(255*Math.abs(s))/Math.log(256)+1)*127.5)},muDec=b=>{const m=b/127.5-1;return Math.sign(m)*(Math.pow(256,Math.abs(m))-1)/255};
+function recStart(ghost){const t=micTrack();if(!AC||!t){say('The parrot can\'t hear you: no microphone.');return false}if(NET.muted){say('Your microphone is off (N). The parrot can\'t hear you.');return false}
+  REC.src=AC.createMediaStreamSource(new MediaStream([t]));REC.sp=AC.createScriptProcessor(4096,1,1);REC.z=AC.createGain();REC.z.gain.value=0;REC.src.connect(REC.sp);REC.sp.connect(REC.z);REC.z.connect(AC.destination);
+  Object.assign(REC,{on:true,ghost:!!ghost,t:0,n:0,out:new Uint8Array(PARC.sr*PARC.maxRec),step:AC.sampleRate/PARC.sr,ph:0,acc:0,cnt:0});
+  REC.sp.onaudioprocess=e=>{if(!REC.on)return;const d=e.inputBuffer.getChannelData(0);for(let i=0;i<d.length;i++){REC.acc+=d[i];REC.cnt++;if(++REC.ph>=REC.step){REC.ph-=REC.step;if(REC.n<REC.out.length)REC.out[REC.n++]=muEnc(REC.acc/REC.cnt);REC.acc=REC.cnt=0}}};
+  parHud();return true}
+function recStop(){if(!REC.on)return null;REC.on=false;try{REC.src.disconnect();REC.sp.disconnect();REC.z.disconnect()}catch(e){}REC.sp.onaudioprocess=null;parHud();return REC.out.slice(0,REC.n)}
+function clipBuf(bytes){const n=bytes.length;if(n<PARC.sr*.15||!AC)return null;const b=AC.createBuffer(1,n,PARC.sr),d=b.getChannelData(0);let pk=0;
+  for(let i=0;i<n;i++){d[i]=muDec(bytes[i]);pk=Math.max(pk,Math.abs(d[i]))}const g=Math.min(8,.9/Math.max(pk,1e-4));for(let i=0;i<n;i++)d[i]*=g;return b}
+function clipSend(bytes){const id=NET.id+'-'+(++_clipN),n=Math.max(1,Math.ceil(bytes.length/PARC.chunk));
+  for(let i=0;i<n;i++){const c=bytes.subarray(i*PARC.chunk,(i+1)*PARC.chunk);let s='';for(let j=0;j<c.length;j+=4096)s+=String.fromCharCode.apply(null,c.subarray(j,j+4096));netSend({k:'pa',id,i,n,d:btoa(s)},true)}
+  CLIPS.set(id,{buf:clipBuf(bytes),from:NET.id});return id}
+function clipRecv(m,from){let c=CLIPS.get(m.id);if(!c){c={parts:[],got:0,from};CLIPS.set(m.id,c)}if(c.buf||c.parts[m.i])return;c.parts[m.i]=m.d;
+  if(++c.got===m.n){const bin=atob(c.parts.join('')),u=new Uint8Array(bin.length);for(let i=0;i<u.length;i++)u[i]=bin.charCodeAt(i);c.buf=clipBuf(u);c.parts=null}
+  if(CLIPS.size>12)CLIPS.delete(CLIPS.keys().next().value)}
+
+// Tab: the holder records, then sends the parrot; a lost diver records, and the parrot speaks for them where it is
+function parKey(down){if(!NET.on||NET.round<1)return;
+  const ghost=lostNow();
+  if(down){if(REC.on)return;
+    if(ghost){recStart(true);return}
+    if(G.phase!=='play'||!meAlive())return;
+    if(PAR.h!==NET.id){if(PAR.st==='fly'&&PAR.to===NET.id)return;say(PAR.st==='fly'?'The parrot is off delivering a message.':'The parrot is on someone else\'s shoulder.');return}
+    if(PAR.st!=='perch'){if(PAR.st==='speak')say('Let the parrot finish first.');return}
+    recStart(false);return}
+  if(!REC.on)return;const g=REC.ghost,bytes=recStop();
+  if(g){const c=bytes&&bytes.length>=PARC.sr*.15?bytes:null;if(!c)return;const id=clipSend(c);netSend({k:'pg',r:NET.round,id},true);parQueue(id,true);say('The parrot will say it for you.');return}
+  if(PAR.h!==NET.id||PAR.st!=='perch')return;
+  const to=livingNear(P.x,P.z,PARC.near,NET.id);
+  if(!to){parNo();netSend({k:'pn',r:NET.round},true);return}
+  const id=bytes&&bytes.length>=PARC.sr*.15?clipSend(bytes):null;parFly(NET.id,to,id);netSend({k:'pf',r:NET.round,from:NET.id,to,id},true)}
+addEventListener('keydown',e=>{if(e.code==='Tab'&&!e.repeat)parKey(true)});
+addEventListener('keyup',e=>{if(e.code==='Tab')parKey(false)});
+addEventListener('blur',()=>parKey(false));
+function parHud(){const el=$('parHud'),eg=$('ghostNote');const lost=lostNow();
+  el.hidden=!(REC.on&&!REC.ghost);if(!el.hidden)el.textContent='● The parrot is listening · '+Math.max(0,Math.ceil(PARC.maxRec-REC.t))+'s · let go of Tab to send it';
+  eg.hidden=!lost;if(lost)eg.textContent=REC.on?'● The parrot is listening… let go of Tab to have it speak for you.':'You can still speak through the parrot: hold Tab to talk, let go and it says it in its own voice.'}
+
+function parFly(from,to,id){if(PAR.cur&&PAR.st==='speak'){parStop()}PAR.st='fly';PAR.to=to;PAR.clip=id||null;PAR.h=null;PAR.fT=0;PAR.flowKey=-1;
+  PAR.vel.set(-Math.sin(PAR.o.root.rotation.y)*1.5,3.2,-Math.cos(PAR.o.root.rotation.y)*1.5);flutter()}
+function parNo(){PAR.shake=1.1;squawk(Math.random()<.5?'nuuh':'no');if(PAR.h===NET.id)say(Math.random()<.5?'The parrot: "Nu-uh."':'The parrot: "No."')}
+function parQueue(id,ghost){PAR.q.push({id,ghost,at:T});if(!PAR.cur)parNext()}
+function parNext(){while(PAR.q.length){const it=PAR.q[0],c=CLIPS.get(it.id);if(c&&c.buf){PAR.q.shift();parPlay(c,it.ghost);return}if(T-it.at>6){PAR.q.shift();continue}return}}
+function parPlay(c,ghost){if(!AC)return;const s=AC.createBufferSource();s.buffer=c.buf;s.playbackRate.value=PARC.rate*(ghost?.94:1);
+  const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=260;const pk=AC.createBiquadFilter();pk.type='peaking';pk.frequency.value=2600;pk.gain.value=5;pk.Q.value=1.2;
+  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=16000;const g=AC.createGain(),an=AC.createAnalyser();an.fftSize=256;
+  const pan=AC.createPanner();pan.panningModel='HRTF';pan.distanceModel='inverse';pan.refDistance=1.2;pan.maxDistance=80;pan.rolloffFactor=1.1;
+  const peer=NET.peers.get(c.from);g.gain.value=1.4*(peer?pVol(peer):1);const send=AC.createGain();send.gain.value=ghost?.5:.15;
+  s.connect(hp).connect(pk).connect(lp).connect(g).connect(an).connect(pan).connect(AC.destination);pan.connect(send);send.connect(netVerb());
+  setPos(pan,PAR.pos.x,PAR.pos.y,PAR.pos.z);PAR.cur={s,pan,lp,an,buf:new Uint8Array(an.fftSize),occT:0,ghost};
+  s.onended=()=>{if(PAR.cur&&PAR.cur.s===s){PAR.cur=null;if(PAR.st==='speak')PAR.st=PAR.h?'perch':'idle';parNext()}};s.start();
+  if(PAR.st==='perch')PAR.st='speak';
+  const who=peer?peer.name:c.from===NET.id?'you':'someone',d=Math.hypot(PAR.pos.x-P.x,PAR.pos.z-P.z);
+  if(G.phase==='play'&&d<14)say(ghost?'The parrot speaks for '+who+', from somewhere you can\'t follow.':PAR.h===NET.id&&c.from!==NET.id?'The parrot brings a message from '+who+'.':'')}
+function parStop(){const c=PAR.cur;PAR.cur=null;if(c)try{c.s.onended=null;c.s.stop()}catch(e){}}
+function flutter(){if(!AC||!NB)return;try{const t=AC.currentTime,d=panTo(PAR.pos.x,PAR.pos.z),v=.22/(1+Math.hypot(PAR.pos.x-P.x,PAR.pos.z-P.z)*.25);for(let i=0;i<9;i++)noiseHit(t+i*.055,d,700+Math.random()*500,1.5,v*(1-i/12),.05)}catch(e){}}
+// a parrot's "nu-uh" or "no": a sawtooth through two formants, pitch sliding
+function squawk(w){if(!AC)return;try{const t=AC.currentTime,dist=Math.hypot(PAR.pos.x-P.x,PAR.pos.z-P.z),v=.32/(1+dist*.2),dest=panTo(PAR.pos.x,PAR.pos.z);
+  const syl=w==='no'?[[0,.34,1250,800,700,1150]]:[[0,.16,1150,1000,450,1700],[.24,.3,950,1250,750,1200]];
+  for(const [st,du,f0,f1,fa,fb] of syl){const o=AC.createOscillator(),vib=AC.createOscillator(),vg=AC.createGain(),b1=AC.createBiquadFilter(),b2=AC.createBiquadFilter(),g=AC.createGain(),s0=t+st;
+    o.type='sawtooth';o.frequency.setValueAtTime(f0,s0);o.frequency.exponentialRampToValueAtTime(f1,s0+du);vib.frequency.value=31;vg.gain.value=40;vib.connect(vg).connect(o.frequency);
+    b1.type=b2.type='bandpass';b1.Q.value=b2.Q.value=5;b1.frequency.setValueAtTime(fa,s0);b1.frequency.linearRampToValueAtTime(fa*1.2,s0+du);b2.frequency.value=fb*1.6;
+    g.gain.setValueAtTime(.0001,s0);g.gain.exponentialRampToValueAtTime(v,s0+.03);g.gain.setValueAtTime(v,s0+du-.06);g.gain.exponentialRampToValueAtTime(.0001,s0+du);
+    o.connect(b1).connect(g);o.connect(b2).connect(g);g.connect(dest);o.start(s0);vib.start(s0);o.stop(s0+du+.05);vib.stop(s0+du+.05)}}catch(e){}}
+// the monsters hear the parrot talking on your shoulder
+const parNoise=()=>PAR.cur&&PAR.h===NET.id&&!PAR.cur.ghost?PARC.speakR:PAR.cur&&PAR.h===NET.id?PARC.speakR*.6:0;
+
+function parRecv(m,from){if(m.r!==NET.round)return;
+  if(m.k==='pf'){if(REC.on&&!REC.ghost)recStop();parFly(m.from,m.to,m.id)}
+  else if(m.k==='pn'){parNo()}
+  else if(m.k==='pg'){parQueue(m.id,true)}
+  else if(m.k==='ph'){if(PAR.st!=='fly'){PAR.h=m.h;PAR.st=m.h?'perch':'idle'}}}
+// who decides: the holder sends it away when they die; a target who dies mid-flight sends it on; the host covers anyone who left
+function parTick(dt){if(!NET.on||NET.round<1||PAR.st==='off')return;
+  if(REC.on){REC.t+=dt;if(REC.t>=PARC.maxRec)parKey(false);else if(!REC.ghost&&!meAlive())recStop();if(REC.on&&Math.floor(REC.t*4)!==Math.floor((REC.t-dt)*4))parHud()}
+  const won=NET.loaded;if(won)return;
+  const mine=(PAR.h===NET.id&&(PAR.st==='perch'||PAR.st==='speak'))||(PAR.st==='fly'&&PAR.to===NET.id);
+  if(mine&&!meAlive()){const to=livingNear(PAR.pos.x,PAR.pos.z,0,NET.id);if(to){parFly(NET.id,to,PAR.st==='fly'?PAR.clip:null);netSend({k:'pf',r:NET.round,from:NET.id,to,id:PAR.clip},true)}
+    else if(PAR.h===NET.id||PAR.to===NET.id){PAR.h=null;PAR.st='idle'}}
+  if(NET.host){const who=PAR.st==='fly'?PAR.to:PAR.h;if(who&&who!==NET.id&&!NET.peers.has(who)){PAR.gone+=dt;if(PAR.gone>1){PAR.gone=0;const to=livingNear(PAR.pos.x,PAR.pos.z,0,who);
+      if(to){parFly(who,to,null);netSend({k:'pf',r:NET.round,from:who,to,id:null},true)}else{PAR.h=null;PAR.st='idle';netSend({k:'ph',r:NET.round,h:null},true)}}}else PAR.gone=0}}
+
+function parRender(dt){const o=PAR.o,show=NET.on&&NET.round>0&&PAR.st!=='off'&&(G.phase==='play'||G.phase==='paused'||G.phase==='end');o.root.visible=show;if(!show)return;
+  const R=o.root;let perchYaw=null,listen=false;
+  if(PAR.st==='fly'){PAR.fT+=dt;const ty=shoulderOf(PAR.to,_pa);if(ty===null){if(PAR.to!==NET.id&&!NET.peers.has(PAR.to)){PAR.st='idle';PAR.to=null}PAR.vel.multiplyScalar(Math.max(0,1-dt*4));PAR.pos.addScaledVector(PAR.vel,dt)}
+    else{const tg=_pa,dx=tg.x-PAR.pos.x,dz=tg.z-PAR.pos.z,dh=Math.hypot(dx,dz),d3=PAR.pos.distanceTo(tg);_pb.copy(tg);
+      if(dh>2.2&&M&&!clearPath(PAR.pos.x,PAR.pos.z,tg.x,tg.z,.12)){const ti=Math.floor(tg.x/2),tj=Math.floor(tg.z/2),key=tj*GW+ti;if(key!==PAR.flowKey){PAR.flowKey=key;PAR.flow=subFlow(ti,tj)}
+        const f=PAR.flow&&flowTarget({x:PAR.pos.x,z:PAR.pos.z,ox:0,oz:0},PAR.flow);if(f)_pb.set(f.x,PARC.flyY,f.z)}
+      if(dh>3)_pb.y=Math.max(_pb.y,PARC.flyY+Math.sin(PAR.fT*7)*.12);
+      const sp=PARC.speed*Math.min(1,.25+d3/2.2);_pc.subVectors(_pb,PAR.pos);const L=_pc.length();if(L>1e-3)_pc.multiplyScalar(sp/L);
+      PAR.vel.lerp(_pc,Math.min(1,dt*(d3<2?10:5.5)));PAR.pos.addScaledVector(PAR.vel,dt);if(!isFinite(PAR.pos.x+PAR.pos.z+PAR.pos.y)){PAR.pos.copy(tg);PAR.vel.set(0,0,0)}
+      if(d3<.22||PAR.fT>14){PAR.pos.copy(tg);PAR.h=PAR.to;PAR.to=null;PAR.st='perch';flutter();if(PAR.clip)parQueue(PAR.clip,false);PAR.clip=null}}
+    const hv=Math.hypot(PAR.vel.x,PAR.vel.z);if(hv>.4){let w=Math.atan2(PAR.vel.x,PAR.vel.z),da=Math.atan2(Math.sin(w-PAR.yaw),Math.cos(w-PAR.yaw));PAR.yaw+=da*Math.min(1,dt*10);PAR.roll+=(clamp(-da*1.6,-.8,.8)-PAR.roll)*Math.min(1,dt*8)}
+    PAR.pitch+=(clamp(.25+hv*.11,0,1.25)-PAR.pitch)*Math.min(1,dt*8)}
+  else if(PAR.h){const y=shoulderOf(PAR.h,_pa);if(y!==null){PAR.pos.lerp(_pa,PAR.st==='perch'||PAR.st==='speak'?Math.min(1,dt*30):1);perchYaw=y}
+    listen=PAR.h===NET.id?REC.on&&!REC.ghost:!!(NET.peers.get(PAR.h)?.st?.pl)}
+  else{PAR.pos.y+=(.05-PAR.pos.y)*Math.min(1,dt*3)}
+  if(PAR.st!=='fly'){if(perchYaw!==null){let da=Math.atan2(Math.sin(perchYaw-PAR.yaw),Math.cos(perchYaw-PAR.yaw));PAR.yaw+=da*Math.min(1,dt*12)}PAR.roll*=Math.max(0,1-dt*8);PAR.pitch+=(0-PAR.pitch)*Math.min(1,dt*8)}
+  if(PAR.cur){setPos(PAR.cur.pan,PAR.pos.x,PAR.pos.y,PAR.pos.z);PAR.cur.occT-=dt;if(PAR.cur.occT<=0&&M){PAR.cur.occT=.3;const op=clearPath(P.x,P.z,PAR.pos.x,PAR.pos.z,.05);PAR.cur.lp.frequency.setTargetAtTime(op?16000:1300,AC.currentTime,.1)}}
+  R.position.copy(PAR.pos);R.rotation.set(PAR.pitch,PAR.yaw,PAR.roll);R.updateMatrixWorld(true);
+  // wings: fast beats in flight, folded on a shoulder, a little balance flap while listening or talking
+  const fly=PAR.st==='fly'||PAR.st==='idle'&&PAR.pos.y>.3,talk=!!PAR.cur;
+  for(const W of o.wings){const s=W.s,beat=fly?.9+Math.sin(T*34)*.95:listen?.25+Math.sin(T*18)*.2:talk?.12+Math.max(0,Math.sin(T*11))*.25:.04;W.w.rotation.set(fly?.3:0,0,beat*s)}
+  o.tail.rotation.x=fly?-.7:(talk?Math.sin(T*9)*.12:Math.sin(T*1.3)*.05);
+  // the neck stretches (springy, overshooting) to bring its ear to your mouth
+  const kT=listen?1:0;o.kv+=((kT-o.k)*90-o.kv*7)*dt;o.k+=o.kv*dt;const k=Math.max(0,o.k);
+  o.neck.updateMatrixWorld(true);o.neck.getWorldPosition(_pb);
+  let mouth=null;if(PAR.h===NET.id){mouth=camera.localToWorld(_pc.set(0,-.07,-.05));_pa.copy(camera.localToWorld(new THREE.Vector3(.11,-.1,-.46)))}
+  else{const p=NET.peers.get(PAR.h),s=p&&p.st;if(s){const cp=Math.cos(s.p||0),fx=-Math.sin(s.yaw||0)*cp,fz=-Math.cos(s.yaw||0)*cp;mouth=_pc.set(p.x,p.y-.08,p.z);_pa.set(p.x+fx*.3,p.y-.05+Math.sin(s.p||0)*.3,p.z+fz*.3)}}
+  o.neck.parent.getWorldQuaternion(_pq);
+  if(k>.01&&mouth){const v=_pa.sub(_pb),L=v.length();v.normalize();const loc=v.clone().applyQuaternion(_pq.clone().invert());o.neck.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(_pU,loc),Math.min(1,k));o.len=.05+(Math.max(.05,(L-.04)/R.scale.y)-.05)*k}
+  else{o.neck.quaternion.slerp(_pq2.set(0,0,0,1),Math.min(1,dt*10));o.len+=(.05-o.len)*Math.min(1,dt*10)}
+  const wob=listen?Math.sin(T*23)*.012*k:0,thin=clamp(1-(o.len-.05)*1.4,.45,1);o.nk.scale.set(thin,Math.max(.02,o.len),thin);o.nk.position.y=o.len/2;
+  o.neck.updateMatrixWorld(true);o.head.position.copy(o.neck.localToWorld(_pb.set(wob,o.len+.03,0)));R.worldToLocal(o.head.position);
+  // head: faces forward, or turns its side (its ear) to the speaker's mouth; shakes for "no"; bobs while talking
+  PAR.tiltT-=dt;if(PAR.tiltT<=0){PAR.tiltT=.6+Math.random()*2.2;PAR.tilt=(Math.random()-.5)*1.1}
+  let hy=PAR.tilt*.6,hz=PAR.tilt*.4,hx=0;
+  if(PAR.shake>0){PAR.shake-=dt;hy=Math.sin(PAR.shake*26)*.7*Math.min(1,PAR.shake*2);hz=0}
+  if(talk){PAR.cur.an.getByteTimeDomainData(PAR.cur.buf);let a=0;for(const b of PAR.cur.buf)a=Math.max(a,Math.abs(b-128));const op=clamp(a/60,0,1);o.jaw.rotation.x=op*.65;hx=-op*.25+Math.sin(T*14)*.05;hy*=.3}
+  else o.jaw.rotation.x+=(0-o.jaw.rotation.x)*Math.min(1,dt*12);
+  o.head.quaternion.setFromEuler(new THREE.Euler(hx,hy,hz,'YXZ'));
+  if(k>.05&&mouth){o.head.getWorldPosition(_pb);const toM=mouth.clone().sub(_pb).normalize(),side=new THREE.Vector3().crossVectors(_pU,toM).normalize();
+    _pm.lookAt(_pb,_pb.clone().add(side),_pU);_pq2.setFromRotationMatrix(_pm);_pq2.multiply(new THREE.Quaternion().setFromAxisAngle(_pU,Math.PI));
+    R.getWorldQuaternion(_pq);_pq2.premultiply(_pq.invert());o.head.quaternion.slerp(_pq2,Math.min(1,k))}}
 
 // ---------- menus: main, solo, host, join, controls; the crew lobby; the pirate's colours ----------
 function saveNet(o){let s={};try{s=JSON.parse(localStorage.getItem('tidewater-net')||'{}')||{}}catch(e){}Object.assign(s,o);try{localStorage.setItem('tidewater-net',JSON.stringify(s))}catch(e){}}
@@ -2264,8 +2480,10 @@ function lobbyRoster(){const now=performance.now(),r=[{id:'me',name:NET.name,lk:
   return r}
 function lobbyAllReady(){return lobbyRoster().every(x=>x.rd)}
 function lobbyUI(){if(G.phase!=='lobby')return;const R=lobbyRoster(),ul=$('lList');$('lCode').textContent=NET.code;$('lCave').textContent=NET.cave||'';
-  ul.textContent='';for(const x of R){const li=document.createElement('li'),sw=document.createElement('i'),nm=document.createElement('span'),rd=document.createElement('span');
-    sw.style.background='#'+LOOKS[x.lk].coat.toString(16).padStart(6,'0');nm.textContent=x.name+(x.me?' (you)':'')+(x.host?' · host':'');rd.className='rd'+(x.rd?' on':'');rd.textContent=x.inGame?'in the cave':x.rd?'Ready':'Not ready';li.append(sw,nm,rd);ul.append(li)}
+  const ids=R.map(x=>x.id).join(',');if(ul.dataset.ids!==ids){ul.dataset.ids=ids;ul.textContent='';
+    for(const x of R){const li=document.createElement('li'),nm=document.createElement('span'),rd=document.createElement('span');nm.className='nm';li.append(document.createElement('i'),nm);if(!x.me)li.append(volInput(x.id));li.append(rd);ul.append(li)}}
+  R.forEach((x,k)=>{const li=ul.children[k],sw=li.firstChild,nm=li.children[1],rd=li.lastChild;
+    sw.style.background='#'+LOOKS[x.lk].coat.toString(16).padStart(6,'0');nm.textContent=x.name+(x.me?' (you)':'')+(x.host?' · host':'');rd.className='rd'+(x.rd?' on':'');rd.textContent=x.inGame?'in the cave':x.rd?'Ready':'Not ready'});
   $('lReady').setAttribute('aria-pressed',String(!!NET.ready));$('lReady').textContent=NET.ready?'Ready ✓':'Ready';
   const all=R.every(x=>x.rd),hostName=(R.find(x=>x.host)||{}).name;$('lStart').disabled=!all;
   $('lStatus').textContent=NET.host?(R.length<2?'Waiting for your crew. Send them the code.':all?'Everyone is ready. Start when you like.':'Start opens up once everyone is ready.'):(NET.live?'The dive has already started; you\'ll be pulled in.':'Waiting for '+(hostName||'the host')+' to start the dive.')}
@@ -2280,18 +2498,24 @@ function updateLobby(dt){V.t+=dt;const R=lobbyRoster(),n=R.length,keep=new Set(R
   VP.root.visible=false;LOB.g.visible=true;vWater.visible=false;vFloor.visible=true;const span=Math.max(1,n)*1.2;vFloor.scale.set(Math.max(1,(span+1)/3.6),1,1);
   vLamp.intensity=1.1;vLamp.position.set(0,2.4,1.8);const off=innerWidth>760?span*.38+.7:0,d=Math.max(4.2,span*1.6+1.5);
   vCam.position.set(-off,1.5,d);vCam.lookAt(-off,1.1,0);
+  lobParrot(dt,R);
   LOB.uiT-=dt;if(LOB.uiT<=0){LOB.uiT=.3;lobbyUI()}
   vCam.updateMatrixWorld(true);for(const b of LOB.bodies.values()){_lv.set(b.at,2.2,0).project(vCam);b.tag.style.left=((_lv.x+1)/2*innerWidth).toFixed(1)+'px';b.tag.style.top=((1-_lv.y)/2*innerHeight).toFixed(1)+'px'}
   // the lobby is drawn at full resolution (no pixelation pass) with lighter fog, so everyone reads clearly
   const fd=vScene.fog.density;vScene.fog.density=.03;renderer.setRenderTarget(null);renderer.render(vScene,vCam);vScene.fog.density=fd}
 const _lv=new THREE.Vector3();
+// the parrot waits on the host's shoulder in the lobby
+function lobParrot(dt,R){if(!LOB.par){LOB.par=makeParrot();vScene.add(LOB.par.root);LOB.tilt=0;LOB.tT=0}const o=LOB.par,h=R.find(x=>x.host),b=h&&LOB.bodies.get(h.id);o.root.visible=!!b;if(!b)return;
+  b.p.root.updateMatrixWorld(true);b.p.chest.localToWorld(o.root.position.set(-.19,.31,-.01));o.root.rotation.set(0,b.p.root.rotation.y,0);
+  LOB.tT-=dt;if(LOB.tT<=0){LOB.tT=.5+Math.random()*2;LOB.tilt=(Math.random()-.5)*1.1}o.head.position.set(0,.215,.02);o.head.rotation.set(0,LOB.tilt*.6,LOB.tilt*.4,'YXZ');
+  o.nk.scale.set(1,.05,1);o.nk.position.y=.025;o.tail.rotation.x=Math.sin(V.t*1.3)*.05;for(const W of o.wings)W.w.rotation.z=.04*W.s}
 // customize: name and garb colour
 function openCrew(){G.phase='crew';$('menu').hidden=true;$('lobby').hidden=true;$('crew').hidden=false;VP.look(LOOK);crewSw()}
 function crewSw(){const box=$('cSw');if(!box.children.length)LOOKS.forEach((L,i)=>{const b=document.createElement('button');b.style.background='linear-gradient(135deg,#'+L.coat.toString(16).padStart(6,'0')+' 62%,#'+L.sash.toString(16).padStart(6,'0')+' 62%)';b.title=L.n;b.setAttribute('aria-label',L.n);
     b.addEventListener('click',()=>{LOOK=i;saveNet({look:i});VP.look(i);ME.look(i);crewSw()});box.append(b)});
   [...box.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===LOOK)));$('cLookName').textContent='· '+LOOKS[LOOK].n}
 {let s={};try{s=JSON.parse(localStorage.getItem('tidewater-net')||'{}')||{}}catch(e){}
-  document.querySelectorAll('.nameIn').forEach(el=>el.value=s.name||'');$('jCode').value=_nq.get('crew')||'';if(_nq.get('crew'))setTimeout(()=>showScr('sJoin'),0)}
+  NET.vol=s.vol||{};document.querySelectorAll('.nameIn').forEach(el=>el.value=s.name||'');$('jCode').value=_nq.get('crew')||'';if(_nq.get('crew'))setTimeout(()=>showScr('sJoin'),0)}
 
 window.claude?.hot?.snapshot?.(()=>(G.phase==='play'||G.phase==='paused')?{phase:'play',cfg:G.cfg,t:G.t,p:[P.x,P.z,camY,G.yaw,G.pitch],str:G.str,br:G.br,ex:G.exhausted,fl:G.flags,st:SCR.stone}:{phase:'menu',cfg:G.cfg});
 
