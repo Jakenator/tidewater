@@ -95,6 +95,13 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
 .crewpanel{pointer-events:auto;width:min(500px,100%);max-height:100%;overflow-y:auto;background:rgba(0,0,0,.6);padding:16px 18px}
 .crewpanel h2{font-weight:400;font-size:52px;line-height:.9;color:var(--hot);margin:0 0 6px}
 @media(max-width:760px){.menuGrid{grid-template-columns:minmax(0,1fr)}.keys{display:none}.lab{width:100%}.maps{grid-template-columns:minmax(0,1fr)}}
+.tin{background:rgba(0,0,0,.45);border:1px solid var(--line);padding:6px 10px;height:44px;width:13ch}
+.tin:focus{outline:2px solid var(--hot2);outline-offset:2px}
+#mpBox summary{color:var(--ink)}
+#mpStatus{max-width:46ch}
+.go:disabled{opacity:.5;cursor:default}
+#netHud{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:calc(14px + env(safe-area-inset-top,0px));color:var(--dim);font-size:19px;line-height:1.35;white-space:pre;text-shadow:0 0 4px #000}
+#netEnd{color:var(--hot2)}
 </style>
 
 <canvas id="gl"></canvas>
@@ -111,6 +118,11 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
     <div class="opt"><span class="lab">Tunnels</span><div class="seg" id="shapeSeg"><button data-v="0">Carved</button><button data-v="1" aria-pressed="true">Natural</button></div></div>
     <div class="opt"><label class="lab" for="seed">Cave seed</label><input id="seed" autocomplete="off" spellcheck="false"><button class="small" id="reroll">New cave</button></div>
     <div class="row"><button class="go" id="go">Enter the cave</button><button class="small" id="preview">Preview layouts</button><button class="small" id="crewBtn">Meet your pirate</button></div>
+    <details class="test" id="mpBox" open><summary>Play together</summary>
+      <div class="opt"><label class="lab" for="mpName">Your name</label><input id="mpName" class="tin" maxlength="20" autocomplete="off" spellcheck="false"></div>
+      <div class="opt"><label class="lab" for="mpRoom">Crew code</label><input id="mpRoom" class="tin" maxlength="24" autocomplete="off" spellcheck="false"><button class="small" id="mpHost">Host</button><button class="small" id="mpJoin">Join</button><button class="small" id="mpLeave" hidden>Leave crew</button></div>
+      <p class="note" id="mpStatus">Pick a crew code and share it. One of you hosts, the others join. Voices carry through the cave, so you'll need a microphone.</p>
+    </details>
     <details class="test"><summary>Testing</summary><div class="opt"><span class="lab">Start water at</span><div class="seg" id="testSeg"><button data-v="0" aria-pressed="true">Dry</button><button data-v="1">Shins</button><button data-v="2">Waist</button><button data-v="3">Chest</button><button data-v="4">Over head</button></div></div><label class="chk"><input type="checkbox" id="dbgChk">Lamplighter debug view (press ` in game)</label></details>
     <p class="note" id="touchNote" hidden>This prototype needs a keyboard and mouse.</p>
   </div>
@@ -126,12 +138,14 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
     <b>V</b><span>Third-person view (preview)</span>
     <b>Space / C</b><span>Swim up / dive</span>
     <b>Esc</b><span>Pause</span>
+    <b>N</b><span>Mute your microphone (together)</span>
   </div>
   </div>
 </div>
 
 <div id="fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none"></div>
 <div id="hud" hidden>
+  <div id="netHud"></div>
   <div id="msg"></div>
   <div id="meters">
     <div id="depth"></div>
@@ -191,6 +205,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
   <div class="box">
     <h2 id="endTitle">You made it out</h2>
     <p id="endStats"></p>
+    <p id="netEnd"></p>
     <div class="maps">
       <figure><canvas id="mapYou"></canvas><figcaption>Where you walked.</figcaption></figure>
       <figure><canvas id="mapTrue"></canvas><figcaption>The way out.</figcaption></figure>
@@ -201,6 +216,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="vendor/livekit-client.umd.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -907,6 +923,7 @@ const G={phase:'menu',cfg:{N:9,cx:1,seed:''},t:0,level:-.06,yaw:0,pitch:0,str:1,
 G.view='fp';G.spdNow=0;G.crouchOn=false;G.cAmt=0;G.velX=0;G.velZ=0;G.noise=0;G.debug=false;
 const P={x:0,z:0};let camY=EYE,T=0,keys={},locked=false,noLock=false;
 const MB={l:false,r:false};
+const NET={on:false,host:false,id:'',name:'',code:'',round:0,peers:new Map(),tgt:null,live:false,muted:false,talk:false,mon:null,ang:null,chest:{h:null,ld:0,mv:0},hostId:''};
 
 function say(s){const m=$('msg');m.textContent=s;m.style.opacity=1;G.msgT=5}
 
@@ -920,6 +937,7 @@ function startGame(cfg,lockNow){
   G.crouch=false;SCR.stone=1;GRAB.on=false;GRAB.show=false;GRAB.t=0;G.flash=0;G.shake=0;G.chaseK=0;G.trail=[P.x,P.z];G.lastTrail=[P.x,P.z];G.visited=new Set();MB.l=MB.r=false;HS.pyaw=G.yaw;HS.ppitch=G.pitch;DEATH.on=false;angHide();spawnMonster();spawnRats();
   $('menu').hidden=true;$('end').hidden=true;$('pause').hidden=true;$('hud').hidden=false;$('hint').style.opacity=1;
   G.phase='play';say('Somewhere inside, a shaft of light falls on the captain\'s chest. Bring it back to the boat. Scratch the rock so you know where you\'ve been.');
+  netOnStart();
   if(lockNow)lock();
 }
 
@@ -941,6 +959,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyE'&&!e.repeat)chestKey();
   if(G.debug&&e.code==='KeyT'&&!e.repeat){if(CHEST.held)chestDrop(true);chestPlace(P.x-Math.sin(G.yaw)*.9,P.z-Math.cos(G.yaw)*.9,G.yaw);say('Debug: the chest is in front of you.')}
   if(e.code==='KeyV'&&!e.repeat)G.view=G.view==='fp'?'tp':'fp';
+  if(e.code==='KeyN'&&!e.repeat&&NET.on)netMute();
   if(e.code==='Backquote'&&!e.repeat){G.debug=!G.debug;$('dbgChk').checked=G.debug}
   if(G.debug&&e.code==='KeyM'&&!e.repeat)summonMonster();
   if(G.debug&&e.code==='KeyF'&&!e.repeat){spawnAngler(2);say('Debug: the angler is two rooms away.')}
@@ -1048,7 +1067,7 @@ function sense(dt){const dx=P.x-MON.x,dz=P.z-MON.z,d=Math.hypot(dx,dz);MON.dist=
   const nz=G.noise||0,reach=MON.state==='chase'||MON.state==='alert'?40:Math.max(range,lantern?MC.beamRange:0,nz*1.1,MC.near)+1;
   MON.under=under;const losOK=d<reach&&(!under||d<MC.underSee)&&clearPath(MON.x,MON.z,P.x,P.z,.08);MON.los=losOK;
   MON.inCone=losOK&&ang<MC.fov&&d<range;
-  let beam=false;if(lantern&&losOK&&d<MC.beamRange){camera.getWorldDirection(_fw);const hx=MON.x-EYEV.x,hy=2.1-EYEV.y,hz=MON.z-EYEV.z,hl=Math.hypot(hx,hy,hz);beam=Math.acos(clamp((_fw.x*hx+_fw.y*hy+_fw.z*hz)/hl,-1,1))<MC.beamAngle}
+  let beam=false;if(lantern&&losOK&&d<MC.beamRange){netLookDir(_fw);const hx=MON.x-EYEV.x,hy=2.1-EYEV.y,hz=MON.z-EYEV.z,hl=Math.hypot(hx,hy,hz);beam=Math.acos(clamp((_fw.x*hx+_fw.y*hy+_fw.z*hz)/hl,-1,1))<MC.beamAngle}
   MON.beam=beam;const pathD=losOK?d:d*1.6;MON.heard=nz>0&&pathD<nz?1-pathD/nz:0;
   let rate=0;if(MON.inCone)rate+=(1+3*(1-d/range))*(hunting?1.5:1);if(losOK&&d<MC.near)rate+=3;if(beam)rate+=2.6;if(losOK&&d<MC.instant)rate+=99;
   const visual=rate>0;if(MON.heard>0)rate+=.5+1.3*MON.heard;
@@ -1073,7 +1092,7 @@ function stalkUpdate(dt){
   else navigate(t.x,t.z,MON.spd,dt,true)}
 function alertUpdate(dt){MON.spd=0;MON.want=Math.atan2(P.x-MON.x,P.z-MON.z);if(MON.stT>MC.alertTime){setState('chase');MON.spd=MC.chaseStart}}
 function chaseUpdate(dt){
-  if(MON.los&&MON.dist<MC.grab&&!MON.harmless){startGrab();return}
+  if(MON.los&&MON.dist<MC.grab&&!MON.harmless){if(!netKill('grab'))startGrab();return}
   if(!MON.los){MON.lost+=dt;if(MON.lost>MC.loseTime){startHunt(MC.huntTime);return}}   // gives up the chase only after running to where he last saw you
   MON.spd=Math.min(MC.chaseMax,MON.spd+MC.chaseAccel*dt);const s=MON.spd*waterSlow();
   if(MON.harmless&&MON.los&&MON.dist<1.3){MON.want=Math.atan2(P.x-MON.x,P.z-MON.z);return}
@@ -1090,20 +1109,26 @@ function huntUpdate(dt){
   else{const c=cellC(MON.trailNext);navigate(c.x,c.z,s,dt,false);
     if(Math.hypot(c.x-MON.x,c.z-MON.z)<.45){MON.trailPrev=MON.trailCell;MON.trailCell=MON.trailNext;chooseNext()}}}
 function updateMonster(dt){
-  if(!MON.ready||!MON.obj.visible)return;
+  if(!MON.ready)return;
+  if(NET.on&&!NET.host&&!GRAB.on&&!(DEATH.on&&DEATH.kind==='drown')){monFromNet(dt);return}   // a crewmate: the host runs him
+  if(!MON.obj.visible)return;
+  if(MON.state==='grab'&&MON.rg){rgUpdate(dt);return}
+  const sw=NET.on&&NET.host&&!GRAB.on&&!(DEATH.on&&DEATH.kind==='drown')?netSwapIn(netPick(MON.x,MON.z)):false;
   MON.roarCD=Math.max(0,MON.roarCD-dt);MON.stT+=dt;
   if(G.level>WAIST+.02&&!['sit','drown','grab'].includes(MON.state))startSit();
   if(!['grab','sit','drown'].includes(MON.state))sense(dt);
   const s=MON.state;
-  if(s==='stalk')stalkUpdate(dt);else if(s==='alert')alertUpdate(dt);else if(s==='chase')chaseUpdate(dt);else if(s==='hunt')huntUpdate(dt);else if(s==='grab'){grabUpdate(dt);return}else if(s==='sit')sitUpdate(dt);else if(s==='drown'){MON.spd=0;MON.dist=Math.hypot(P.x-MON.x,P.z-MON.z);MON.want=Math.atan2(P.x-MON.x,P.z-MON.z)}
+  if(s==='stalk')stalkUpdate(dt);else if(s==='alert')alertUpdate(dt);else if(s==='chase')chaseUpdate(dt);else if(s==='hunt')huntUpdate(dt);else if(s==='grab'){if(sw)netSwapOut();grabUpdate(dt);return}else if(s==='sit')sitUpdate(dt);else if(s==='drown'){MON.spd=0;MON.dist=Math.hypot(P.x-MON.x,P.z-MON.z);MON.want=Math.atan2(P.x-MON.x,P.z-MON.z)}
   const mc=cellOf(MON.x,MON.z);if(mc>=0&&mc!==MON.curCell){MON.lastCell=MON.curCell??mc;MON.curCell=mc}
   let da=MON.want-MON.yaw;da=Math.atan2(Math.sin(da),Math.cos(da));MON.yaw+=da*Math.min(1,dt*(s==='chase'?7:s==='alert'?6:4));
   MON.af+=((s==='alert'&&MON.stT>.15&&MON.stT<MC.alertTime-.2?1:0)-MON.af)*Math.min(1,dt*6);
   MON.rf+=((s==='chase'?clamp((MON.spd-1.6)/2.4,0,1):0)-MON.rf)*Math.min(1,dt*4);
-  const moving=MON.spd>.15;
+  if(sw)netSwapOut();MON.dist=Math.hypot(P.x-MON.x,P.z-MON.z);
+  monVisual(dt)}
+function monVisual(dt){const s=MON.state,moving=MON.spd>.15;
   if(moving){monPlay('Walk');MON.acts.Walk.timeScale=clamp(MON.spd/MC.walk*(1-.32*MON.rf),.6,3.2)}else monPlay('Idle');
   monMix(dt);monPose(dt);sitPose();if(s==='drown')drownPose();
-  const pd=MON.dist;
+  const pd=Math.hypot(P.x-MON.x,P.z-MON.z);
   if(moving){MON.stepT+=dt*MON.acts.Walk.timeScale;if(MON.stepT>.52){MON.stepT=0;thump(pd,1+MON.rf*.8);if(MON.rf>.3)rattle(pd)}}
   if(MON.light){const base=s==='chase'?2.1:s==='hunt'?1.25:1.5,fl=s==='chase'?.22:.05;MON.light.intensity=(base+MON.af*2.2)*(1+Math.sin(T*11)*fl+(Math.random()-.5)*fl*1.6);
     MON.light.color.setRGB(1,.72-.2*MON.af-.08*MON.rf,.4-.25*MON.af-.1*MON.rf);MON.light.shadow.autoUpdate=pd<22;
@@ -1358,7 +1383,7 @@ function update(dt){
   if(Math.hypot(P.x-G.lastTrail[0],P.z-G.lastTrail[1])>.6&&G.trail.length<16000){G.trail.push(P.x,P.z);G.lastTrail=[P.x,P.z]}
   const moved=Math.hypot(P.x-ox,P.z-oz);G.spdNow+=(moved/Math.max(dt,.001)-G.spdNow)*Math.min(1,dt*10);
   G.velX+=((P.x-ox)/Math.max(dt,.001)-G.velX)*Math.min(1,dt*6);G.velZ+=((P.z-oz)/Math.max(dt,.001)-G.velZ)*Math.min(1,dt*6);
-  {const H=MC.hear,mv=G.spdNow>.5;let nz=0;if(G.mode==='stand'){if(mv)nz=crouch?H.crouch:(G.spdNow>3.6?H.run:H.walk)}else nz=mv?H.swim:H.swim*.4;if(SCR.contact)nz=Math.max(nz,H.scratch);if(CHEST.held&&mv)nz=Math.max(nz,crouch?CARRY.clank*.4:CARRY.clank);if(camY<lv-.02)nz*=.4;G.noise=nz}
+  {const H=MC.hear,mv=G.spdNow>.5;let nz=0;if(G.mode==='stand'){if(mv)nz=crouch?H.crouch:(G.spdNow>3.6?H.run:H.walk)}else nz=mv?H.swim:H.swim*.4;if(SCR.contact)nz=Math.max(nz,H.scratch);if(CHEST.held&&mv)nz=Math.max(nz,crouch?CARRY.clank*.4:CARRY.clank);if(NET.talk)nz=Math.max(nz,NETC.talk);if(camY<lv-.02)nz*=.4;G.noise=nz}
   if(G.mode==='stand'){G.bobT+=moved*2.4;camY+=((crouch?.98:EYE)+Math.sin(G.bobT)*(crouch?.025:.045)-camY)*Math.min(1,dt*8)}
   const airL=ceilingAt(P.x,P.z)-.25;
   if(G.mode==='swim'){const surf=Math.min(lv+.22,airL)+Math.sin(G.t*1.7)*.035;
@@ -1380,7 +1405,7 @@ function update(dt){
   if(G.msgT>0){G.msgT-=dt;if(G.msgT<=0)$('msg').style.opacity=0}
   G.dripT-=dt;if(G.dripT<=0){drip();G.dripT=1.5+Math.random()*5}
   sound(under?.4:G.t<G.grace?.015:.03+.2*clamp((lv+.06)/1.5,0,1)+(lv>.05&&ml?.05:0),under?240:520);
-  if(!ANG.spawned&&lv>=WAIST){spawnAngler();if(!G.flags.ang){G.flags.ang=1;say('Something heavy turns over in the water, far off. A small yellow light moves just above the surface.')}}
+  if(!ANG.spawned&&lv>=WAIST&&!(NET.on&&!NET.host)){spawnAngler();if(!G.flags.ang){G.flags.ang=1;say('Something heavy turns over in the water, far off. A small yellow light moves just above the surface.')}}
   updateMonster(dt);updateRats(dt);updateAngler(dt);
   if(MON.ready&&MON.obj.visible&&(MON.state==='chase'||MON.state==='alert')){const k=clamp(1-MON.dist/18,0,1);G.hbT=(G.hbT||0)-dt;if(G.hbT<=0){heartbeat(.35+.65*k);G.hbT=.95-.5*k}G.chaseK=k}else G.chaseK=Math.max(0,(G.chaseK||0)-dt);
 }
@@ -1568,7 +1593,7 @@ function chestPlace(x,z,yaw){const C=CHEST;C.held=false;C.loadT=0;C.lid.rotation
 function chestPick(){const C=CHEST;C.held=true;C.lid.rotation.x=0;G.crouch=false;if(G.view!=='tp'){camera.add(C.o)}else if(C.o.parent!==scene)scene.add(C.o);MB.r=false;SCR.last=null;clank(1.2);say('You heave the chest up. It\'s heavy.')}
 function chestDrop(soft){const C=CHEST;if(!C.held)return;C.held=false;if(C.o.parent!==scene)scene.add(C.o);
   const fx=-Math.sin(G.yaw),fz=-Math.cos(G.yaw);let x=P.x+fx*.6,z=P.z+fz*.6;if(hits(x,z,.3,true)){x=P.x;z=P.z}
-  C.x=x;C.z=z;C.y=Math.max(0,camY-.55);C.vy=soft?0:-.5;C.yaw=G.yaw;C.o.scale.setScalar(1);C.o.position.set(x,C.y,z);C.o.rotation.set(0,C.yaw,0);clank(soft?.7:1.3)}
+  C.x=x;C.z=z;C.y=Math.max(0,camY-.55);C.vy=soft?0:-.5;C.yaw=G.yaw;C.o.scale.setScalar(1);C.o.position.set(x,C.y,z);C.o.rotation.set(0,C.yaw,0);clank(soft?.7:1.3);if(NET.on)netChestReq({k:'drop',x:C.x,z:C.z,y:C.y,yaw:C.yaw})}
 function clank(a){return;   // no chest sounds for now
   if(!AC)return;try{const t=AC.currentTime,d=AC.destination,v=a*(camY<G.level-.02?.35:1);
   noiseHit(t,d,2900,3,.18*v,.1);noiseHit(t+.03+Math.random()*.03,d,4200,5,.1*v,.08);
@@ -1576,7 +1601,7 @@ function clank(a){return;   // no chest sounds for now
   const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(95,t);o.frequency.exponentialRampToValueAtTime(55,t+.09);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.14*v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.12);o.connect(g).connect(d);o.start(t);o.stop(t+.14)}catch(e){}}
 function chestLoad(){const C=CHEST;C.held=false;OUT.boat.g.add(C.o);C.o.position.set(0,.06,.35);C.o.rotation.set(0,Math.PI/2+.15,0);C.o.scale.setScalar(1);C.x=C.z=1e9;C.loadT=1.4;say('You heave the chest over the side. It thumps into the boat.')}
 function chestNear(){const C=CHEST;return !C.held&&Math.hypot(P.x-C.x,P.z-C.z)<1.5&&Math.abs(camY-(C.y+.3))<2.1}
-function chestKey(){if(GRAB.on||DEATH.on||G.phase!=='play'||CHEST.loadT>0)return;if(CHEST.held){const [bx,bz]=boatPos();if(Math.hypot(P.x-bx,P.z-bz)<2.4){chestLoad();return}chestDrop(true);return}else if(chestNear())chestPick()}
+function chestKey(){if(GRAB.on||DEATH.on||G.phase!=='play'||CHEST.loadT>0)return;if(NET.on){netChestKey();return}if(CHEST.held){const [bx,bz]=boatPos();if(Math.hypot(P.x-bx,P.z-bz)<2.4){chestLoad();return}chestDrop(true);return}else if(chestNear())chestPick()}
 function boatPos(){return MOUTH?toW(7.25,2.0):[1e9,1e9]}
 function updateChest(dt,moving,running){const C=CHEST,pr=$('prompt');let msg='';
   if(C.held){if(G.view==='tp'){if(C.o.parent!==scene)scene.add(C.o);const fx=-Math.sin(G.yaw),fz=-Math.cos(G.yaw);C.o.position.set(P.x+fx*.42,.78+(camY-EYE)*.9,P.z+fz*.42);C.o.rotation.set(0,G.yaw,0);C.o.scale.setScalar(.85)}
@@ -1607,7 +1632,7 @@ function sitUpdate(dt){MON.spd=0;MON.sitT+=dt;MON.sitK=sm(0,SITC.sitTime,MON.sit
   const dx=P.x-MON.x,dz=P.z-MON.z,d=Math.hypot(dx,dz);MON.dist=d;
   // the head follows you when you're near
   let a=Math.atan2(dx,dz)-MON.yaw;a=Math.atan2(Math.sin(a),Math.cos(a));MON.look+=((d<6?clamp(a,-1.1,1.1):0)-MON.look)*Math.min(1,dt*1.5);
-  if(MON.sitK>.6&&d<SITC.reach&&!DEATH.on&&G.phase==='play'&&!MON.harmless&&Math.abs(camY-G.level)<2.2)startDrown()}
+  if(MON.sitK>.6&&d<SITC.reach&&(NET.tgt?NET.tgt!==NET.none:!DEATH.on&&G.phase==='play')&&!MON.harmless&&Math.abs(camY-G.level)<2.2&&!netKill('drown'))startDrown()}
 function sitPose(){const b=MON.bones,k=MON.sitK||0;if(!b||!k)return;
   // legs along the floor with the knees up, hunched over them, arms draped across, head hanging
   aimBone('thL',.2,.3,1,k);aimBone('thR',-.2,.3,1,k);aimBone('shL',.06,-1,.3,k);aimBone('shR',-.06,-1,.3,k);
@@ -1693,10 +1718,11 @@ function growl(k){if(!AC||ANG.gcd>0)return;ANG.gcd=ANGC.growlCD;try{const t=AC.c
   for(let i=0;i<6;i++)noiseHit(t+.1+i*.17,dest,300+Math.random()*500,4,v*.35,.12)}catch(e){}}
 function crunch(){if(!AC)return;try{const t=AC.currentTime,d=AC.destination;noiseHit(t,d,900,1.5,.9,.25);noiseHit(t+.03,d,2600,3,.5,.12);bell(t,d,190,.2,.5);bell(t+.02,d,460,.12,.35);
   const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(70,t);o.frequency.exponentialRampToValueAtTime(30,t+.4);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.6,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.5);o.connect(g).connect(d);o.start(t);o.stop(t+.55)}catch(e){}}
-function updateAngler(dt){if(!ANG.on)return;ANG.stT+=dt;ANG.gcd=Math.max(0,ANG.gcd-dt);const lv=G.level;
+function updateAngler(dt){if(NET.on&&!NET.host&&!(DEATH.on&&DEATH.kind==='angler')){angFromNet(dt);return}   // a crewmate: the host runs it
+  if(!ANG.on)return;const sw=NET.on&&NET.host&&!(DEATH.on&&DEATH.kind==='angler')&&ANG.state!=='chomp'?netSwapIn(netPick(ANG.x,ANG.z)):false;ANG.stT+=dt;ANG.gcd=Math.max(0,ANG.gcd-dt);const lv=G.level;
   if(ANG.state!=='chomp'){
     // hearing: only what breaks or churns the surface, and rock muffles it
-    const r=surfaceNoise(),d=Math.hypot(P.x-ANG.x,P.z-ANG.z),eff=r*(d<r&&clearPath(ANG.x,ANG.z,P.x,P.z,.2)?1:.65);ANG.hearR=r;ANG.hearD=d;
+    const r=NET.on?(NET.tgt?NET.tgt.st.sn||0:G.sn||0):surfaceNoise(),d=Math.hypot(P.x-ANG.x,P.z-ANG.z),eff=r*(d<r&&clearPath(ANG.x,ANG.z,P.x,P.z,.2)?1:.65);ANG.hearR=r;ANG.hearD=d;
     if(r>0&&d<eff&&!DEATH.on){ANG.tx=P.x+(Math.random()-.5)*1.2;ANG.tz=P.z+(Math.random()-.5)*1.2;ANG.heard=1;if(ANG.state!=='charge'){ANG.state='charge';ANG.stT=0;growl(1)}}else ANG.heard=Math.max(0,ANG.heard-dt*2);
     if(ANG.state==='patrol'){if(angGoto(ANG.tx,ANG.tz,ANGC.patrol,dt)<1.2)angPickPatrol()}
     else if(ANG.state==='charge'){if(angGoto(ANG.tx,ANG.tz,ANGC.charge,dt)<1.1){ANG.state='search';ANG.stT=0;ANG.sx=ANG.x;ANG.sz=ANG.z;ANG.sT=0}}
@@ -1705,8 +1731,9 @@ function updateAngler(dt){if(!ANG.on)return;ANG.stT+=dt;ANG.gcd=Math.max(0,ANG.g
     ANG.wd+=dt;if(ANG.wd>1.5){if(Math.hypot(ANG.x-ANG.wdx,ANG.z-ANG.wdz)<.2&&ANG.state!=='search'){const n=nearOpen(ANG.x,ANG.z,null);if(n>=0){ANG.x+=((n%GW+.5)*2-ANG.x)*.5;ANG.z+=(((n/GW|0)+.5)*2-ANG.z)*.5}if(ANG.state==='patrol')angPickPatrol()}ANG.wd=0;ANG.wdx=ANG.x;ANG.wdz=ANG.z}
     // a bump is a bite
     const fx=Math.sin(ANG.yaw),fz=Math.cos(ANG.yaw),S=ANGC.S,hx=ANG.x+fx*.85*S,hz=ANG.z+fz*.85*S;
-    if(G.phase==='play'&&!DEATH.on&&!MON.harmless&&(Math.hypot(P.x-hx,P.z-hz)<.8||Math.hypot(P.x-ANG.x,P.z-ANG.z)<.95)&&Math.abs(camY-ANG.y)<1.7)startChomp()}
-  else{ANG.cT+=dt}
+    if((NET.tgt?NET.tgt!==NET.none:G.phase==='play'&&!DEATH.on)&&!MON.harmless&&(Math.hypot(P.x-hx,P.z-hz)<.8||Math.hypot(P.x-ANG.x,P.z-ANG.z)<.95)&&Math.abs(camY-ANG.y)<1.7&&!netKill('chomp'))startChomp()}
+  else{ANG.cT+=dt;if(ANG.rc&&ANG.cT>2.2){ANG.rc=false;ANG.state='patrol';ANG.stT=0;angPickPatrol()}}
+  if(sw)netSwapOut();
   ANG.red+=((ANG.state==='charge'||ANG.state==='search'||ANG.state==='chomp'?1:0)-ANG.red)*Math.min(1,dt*(ANG.red<.5?5:1.2));
   ANG.y=Math.max(.62,lv-.55)+Math.sin(T*.9)*.03;anglerPose(dt)}
 function anglerPose(dt){const P_=ANG.parts,st=ANG.state,sp=clamp(ANG.spd/Math.max(1,ANGC.charge),0,1),red=ANG.red;
@@ -1748,9 +1775,10 @@ function endGame(won,why){GRAB.on=false;DEATH.on=false;if(!won&&CHEST.held)chest
   G.phase='end';MB.l=MB.r=false;sound(0,400);scratchSound(0);if(document.pointerLockElement)document.exitPointerLock();
   $('hud').hidden=true;$('cur').hidden=true;$('end').hidden=false;
   const N=M.N;$('endTitle').textContent=won?'You made it out with the treasure':(why||'The tide took you');
-  $('endStats').textContent='';
+  $('endStats').textContent='';$('netEnd').textContent='';
   const parts=[['Time underground',fmt(G.t)],['Scratched',SCR.len.toFixed(1)+' m of rock'],['Squares explored',G.visited.size+' of '+M.cells]];
   parts.forEach(([k,v],i)=>{const s=document.createElement('span');s.textContent=k+' ';const b=document.createElement('span');b.className='stat';b.textContent=v;$('endStats').append(s,b,document.createTextNode(i<2?'  ·  ':''))});
+  netOnEnd(won);
   requestAnimationFrame(()=>{const tf=c=>M.room[c]?5:typeOf(M.mask[c]);
     drawMap($('mapYou'),tf,c=>M.mask[c],{trail:G.trail,dim:true,field:NF?NF.f:null});
     drawMap($('mapTrue'),tf,c=>M.mask[c],{finish:M.finish,route:routeOf(M),field:NF?NF.f:null})});
@@ -1852,12 +1880,13 @@ function render(dt){
   scene.fog=under?fogWet:fogDry;updateMurk(under&&G.phase==='play');
   postMat.uniforms.uw.value=under?1:0;postMat.uniforms.time.value=T;if(DEATH.on){$('fade').style.opacity=DEATH.fade;G.flash=Math.max(0,(G.flash||0)-dt*1.2)}
   postMat.uniforms.danger.value=DEATH.on?.45+.55*(G.flash||0):G.phase==='play'?Math.max(clamp(1-G.br/.6,0,1),(G.chaseK||0)*.55,GRAB.on?.35+.65*(G.flash||0):0):0;updateDebug(dt);
-  renderer.setRenderTarget(rt);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCam);
+  netRender(dt);renderer.setRenderTarget(rt);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCam);
 }
 
 let last=performance.now();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
-  if(G.phase==='play')update(dt);
+  if(G.phase==='play')update(dt);else if(NET.on&&NET.host&&NET.live&&(G.phase==='end'||G.phase==='paused'))hostWorld(dt);
+  if(NET.on)netTick(dt);
   else if(G.phase==='menu'){G.yaw=MENUCAM.yaw+Math.sin(T*.21)*.22;G.pitch=.04+Math.sin(T*.37)*.03;camY=EYE+Math.sin(T*.8)*.02;G.level=-.06}
   if(G.phase==='crew'){updateViewer(dt);return}
   updateOutside();
@@ -1870,7 +1899,7 @@ function setSeg(id,v){$(id).querySelectorAll('button').forEach(b=>b.setAttribute
 ['sizeSeg','cxSeg'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setSeg(id,+b.dataset.v);menuPreview()}));
 $('reroll').addEventListener('click',()=>{$('seed').value=newSeed();menuPreview()});
 $('seed').addEventListener('change',menuPreview);
-$('go').addEventListener('click',()=>{audioOn();startGame(readCfg(),true)});
+$('go').addEventListener('click',()=>{if(NET.on&&!NET.host)return;audioOn();startGame(readCfg(),true)});
 $('preview').addEventListener('click',()=>{$('gen').hidden=false;drawGen()});
 $('crewBtn').addEventListener('click',()=>{G.phase='crew';$('menu').hidden=true;$('crew').hidden=false});
 function crewBack(){G.phase='menu';$('crew').hidden=true;$('menu').hidden=false}
@@ -1891,18 +1920,230 @@ document.querySelector('.thumbs').addEventListener('click',e=>{const b=e.target.
 $('gReroll').addEventListener('click',()=>{$('seed').value=newSeed();genChange()});
 $('gSeed').addEventListener('change',()=>{$('seed').value=$('gSeed').value.trim()||newSeed();genChange()});
 $('gRoute').addEventListener('change',drawGen);
-$('genPlay').addEventListener('click',()=>{$('gen').hidden=true;audioOn();startGame(readCfg(),true)});
+$('genPlay').addEventListener('click',()=>{if(NET.on&&!NET.host)return;$('gen').hidden=true;audioOn();startGame(readCfg(),true)});
 addEventListener('resize',()=>{if(!$('gen').hidden)drawGen()});
 $('resume').addEventListener('click',e=>{e.stopPropagation();audioOn();lock()});
 $('pause').addEventListener('click',e=>{if(e.target.closest('button'))return;lock()});
-function toMenu(){G.phase='menu';GRAB.on=GRAB.show=false;$('pause').hidden=true;$('end').hidden=true;$('hud').hidden=true;$('menu').hidden=false;sound(0,400);if(document.pointerLockElement)document.exitPointerLock();setSeg('sizeSeg',G.cfg.N);setSeg('cxSeg',G.cfg.cx);setSeg('shapeSeg',G.cfg.shape??1);setSeg('formSeg',G.cfg.form??1);$('seed').value=G.cfg.seed;menuPreview()}
+function toMenu(){NET.live=false;G.phase='menu';GRAB.on=GRAB.show=false;$('pause').hidden=true;$('end').hidden=true;$('hud').hidden=true;$('menu').hidden=false;sound(0,400);if(document.pointerLockElement)document.exitPointerLock();setSeg('sizeSeg',G.cfg.N);setSeg('cxSeg',G.cfg.cx);setSeg('shapeSeg',G.cfg.shape??1);setSeg('formSeg',G.cfg.form??1);$('seed').value=G.cfg.seed;menuPreview()}
 $('quit').addEventListener('click',e=>{e.stopPropagation();toMenu()});
 $('noLockBtn').addEventListener('click',e=>{e.stopPropagation();noLock=true;$('lockNote').hidden=true;audioOn();resume()});
 $('toMenu').addEventListener('click',toMenu);
-$('again').addEventListener('click',()=>{audioOn();startGame(G.cfg,true)});
-$('fresh').addEventListener('click',()=>{audioOn();startGame({N:G.cfg.N,cx:G.cfg.cx,shape:G.cfg.shape,form:G.cfg.form,seed:newSeed()},true)});
+$('again').addEventListener('click',()=>{if(NET.on&&!NET.host)return;audioOn();startGame(G.cfg,true)});
+$('fresh').addEventListener('click',()=>{if(NET.on&&!NET.host)return;audioOn();startGame({N:G.cfg.N,cx:G.cfg.cx,shape:G.cfg.shape,form:G.cfg.form,seed:newSeed()},true)});
 if(matchMedia('(pointer:coarse)').matches&&!matchMedia('(pointer:fine)').matches)$('touchNote').hidden=false;
 addEventListener('resize',resize);
+
+// ================= Together: multiplayer over LiveKit (data + proximity voice) =================
+// One player hosts. The host runs the Lamplighter, the angler, the tide clock and owns the chest; everyone else
+// applies the host's snapshots. Each player sends their own position. Voices are placed in 3D at each diver's head,
+// muffled through rock, washed in cave reverb, and gurgled when the speaker is underwater.
+// ?net=local swaps LiveKit for a BroadcastChannel between tabs of one browser (testing; add &tone=1 for test tones).
+const NETC={talk:5,sendHz:15,worldHz:12,voiceMax:45,timeout:8};   // talk: how far your voice carries to the Lamplighter (m), like walking
+const _enc=new TextEncoder(),_dec=new TextDecoder(),_nq=new URLSearchParams(location.search);
+NET.local=_nq.get('net')==='local';NET.tone=_nq.get('tone')==='1';
+NET.none={id:'',name:'',st:{x:-1e4,z:-1e4,y:EYE,n:0,sn:0,c:0,vx:0,vz:0,l:0,m:'stand',s:0,yaw:0,p:0}};
+const r3=v=>Math.round(v*1000)/1000;
+function netStatus(s){$('mpStatus').textContent=s}
+function netUI(){const on=NET.on;$('mpHost').hidden=$('mpJoin').hidden=on;$('mpLeave').hidden=!on;$('mpName').disabled=$('mpRoom').disabled=on;
+  const wait=on&&!NET.host;$('go').disabled=wait;$('go').textContent=wait?'Waiting for the host':'Enter the cave';$('genPlay').disabled=wait;
+  $('again').hidden=$('fresh').hidden=wait}
+function netSend(o,reliable,to){if(!NET.on&&o.k!=='hello')return;const data=JSON.stringify(o);
+  if(NET.bc){NET.bc.postMessage({from:NET.id,name:NET.name,to:to||null,data});return}
+  if(NET.room)NET.room.localParticipant.publishData(_enc.encode(data),{reliable:!!reliable,topic:'tw',destinationIdentities:to}).catch(()=>{})}
+async function netConnect(asHost){if(NET.on||NET.busy)return;
+  const name=($('mpName').value.trim()||'Diver').replace(/[^\w\- ]/g,'').slice(0,20)||'Diver',room=($('mpRoom').value.trim()||newSeed()).toLowerCase().replace(/[^\w\-]/g,'').slice(0,24);
+  $('mpName').value=name;$('mpRoom').value=room;try{localStorage.setItem('tidewater-net',JSON.stringify({name,room}))}catch(e){}
+  audioOn();NET.busy=true;netStatus('Connecting…');
+  try{
+    if(NET.local){NET.id='p'+Math.random().toString(36).slice(2,8);NET.bc=new BroadcastChannel('tw-'+room);
+      NET.bc.onmessage=e=>{const d=e.data;if(d.to&&!d.to.includes(NET.id))return;netRecv(d.data,d.from,d.name)}}
+    else{const LK=window.LivekitClient;if(!LK)throw new Error('The voice library didn\'t load.');
+      const r=await fetch('/api/token?room='+encodeURIComponent(room)+'&name='+encodeURIComponent(name)),j=await r.json().catch(()=>({}));
+      if(!r.ok||!j.token)throw new Error(j.error||('Token server said '+r.status));
+      const R=new LK.Room({adaptiveStream:false,dynacast:false,webAudioMix:AC?{audioContext:AC}:true,audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}),E=LK.RoomEvent;
+      R.on(E.DataReceived,(payload,p,kind,topic)=>{if(topic==='tw'&&p)netRecv(_dec.decode(payload),p.identity,p.name)});
+      R.on(E.ParticipantConnected,p=>netPeer(p.identity,p.name));
+      R.on(E.ParticipantDisconnected,p=>netGone(p.identity));
+      R.on(E.TrackSubscribed,(track,pub,p)=>{if(track.kind!=='audio')return;const peer=netPeer(p.identity,p.name),el=track.attach();el.hidden=true;document.body.append(el);peer.track=track;peer.els=[el];if(AC)track.setWebAudioPlugins(netChain(peer))});
+      R.on(E.TrackUnsubscribed,(track,pub,p)=>{track.detach().forEach(e=>e.remove());const peer=NET.peers.get(p.identity);if(peer)peer.track=null});
+      R.on(E.Disconnected,()=>netReset('Disconnected from the crew.'));
+      await R.connect(j.url,j.token);NET.room=R;NET.id=R.localParticipant.identity;
+      R.remoteParticipants.forEach(p=>netPeer(p.identity,p.name));
+      try{await R.startAudio()}catch(e){}
+      try{await R.localParticipant.setMicrophoneEnabled(true)}catch(e){NET.noMic=true}}
+    Object.assign(NET,{on:true,host:asHost,name,code:room,round:0,hostId:asHost?NET.id:'',live:false,muted:false,sT:0,wTk:0,hT:0});
+    netUI();netSend({k:'hello'},true);
+    netStatus((asHost?'You\'re hosting crew "'+room+'". Share the code, then enter the cave when everyone is here.':'Joined crew "'+room+'". Waiting for the host to enter the cave.')+(NET.noMic?' No microphone: you can listen but not talk.':''));
+  }catch(e){netReset('Couldn\'t connect: '+(e&&e.message||e))}
+  NET.busy=false}
+function netLeave(){if(NET.room)NET.room.disconnect();netReset('Left the crew.')}
+function netReset(msg){const r=NET.room;NET.room=null;if(NET.bc){NET.bc.close();NET.bc=null}
+  for(const id of[...NET.peers.keys()])netGone(id);Object.assign(NET,{on:false,host:false,live:false,tgt:null,mon:null,ang:null,wAt:0,talk:false});
+  if(r)try{r.disconnect()}catch(e){}netUI();netStatus(msg||'');$('netHud').textContent=''}
+function netMute(){NET.muted=!NET.muted;if(NET.room)NET.room.localParticipant.setMicrophoneEnabled(!NET.muted).catch(()=>{});say(NET.muted?'Your microphone is off (N).':'Your microphone is on.');netHud()}
+
+// ---------- crewmates ----------
+function netPeer(id,name){let p=NET.peers.get(id);if(!p){p={id,name:name||'Diver',st:null,seen:performance.now(),x:0,z:0,y:EYE,yaw:0,c:0,body:null,dyingT:0};NET.peers.set(id,p);
+    if(NET.tone&&AC){const o=AC.createOscillator();o.type='sawtooth';o.frequency.value=150+Math.random()*120;const ch=netChain(p);o.connect(ch[0]);ch[0].connect(ch[1]);ch[1].connect(ch[2]);ch[2].connect(AC.destination);o.start();p.osc=o}}
+  else if(name&&p.name!==name){p.name=name;if(p.label)netLabel(p)}
+  return p}
+function netGone(id){const p=NET.peers.get(id);if(!p)return;NET.peers.delete(id);if(p.body)scene.remove(p.body.root);if(p.label)scene.remove(p.label);
+  if(p.els)p.els.forEach(e=>e.remove());if(p.osc)try{p.osc.stop()}catch(e){}if(p.ch)try{p.ch.lfo.stop();p.ch.send.disconnect()}catch(e){}
+  if(NET.host&&NET.chest.h===id){const s=p.st||{};hostChest({k:'drop',x:p.x,z:p.z,y:0,yaw:p.yaw},id)}}
+function netLabel(p){const c=document.createElement('canvas');c.width=256;c.height=48;const g=c.getContext('2d');g.font='28px Georgia,serif';g.textAlign='center';g.fillStyle='rgba(236,230,216,.9)';g.shadowColor='#000';g.shadowBlur=6;g.fillText(p.name,128,34);
+  if(!p.label){p.label=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false}));p.label.scale.set(1.1,.21,1);scene.add(p.label)}
+  if(p.label.material.map)p.label.material.map.dispose();p.label.material.map=new THREE.CanvasTexture(c);p.label.material.needsUpdate=true}
+function netBody(p){const b=makePirate();b.setFP(false);b.root.traverse(o=>{if(o.isMesh){o.receiveShadow=true;o.castShadow=true}});scene.add(b.root);
+  // their lantern lights the rock around them (no shadows: cheap)
+  const L=new THREE.PointLight(0xffb866,0,6.5,2);L.position.set(0,.05,0);b.glass.add(L);p.light=L;p.body=b;netLabel(p)}
+const peerOn=p=>p.st&&p.st.r===NET.round&&p.st.a&&performance.now()-p.seen<NETC.timeout*1000;
+function netRender(dt){if(!NET.on)return;const inGame=G.phase==='play'||G.phase==='paused'||G.phase==='end',k=Math.min(1,dt*12);
+  for(const p of NET.peers.values()){const s=p.st,vis=inGame&&peerOn(p);if(vis&&!p.body)netBody(p);if(!p.body)continue;p.body.root.visible=p.label.visible=vis;p.light.intensity=0;if(!vis)continue;
+    if(Math.hypot(s.x-p.x,s.z-p.z)>4){p.x=s.x;p.z=s.z;p.y=s.y}else{p.x+=(s.x-p.x)*k;p.z+=(s.z-p.z)*k;p.y+=(s.y-p.y)*k}
+    let da=s.yaw-p.yaw;da=Math.atan2(Math.sin(da),Math.cos(da));p.yaw+=da*k;p.c+=((s.c?1:0)-p.c)*Math.min(1,dt*8);
+    const B=p.body;B.root.position.set(p.x,s.m==='stand'?0:p.y-1.62,p.z);B.root.rotation.set(0,p.yaw+Math.PI,0);
+    B.update(dt,{speed:s.s||0,crouch:p.c,swim:s.m!=='stand'?1:0,lantern:s.l||0,aimW:null,pitch:s.p||0,t:T});
+    const under=s.u;p.light.intensity=(1.1+.6*(s.l||0))*(under?.5:1)*(1+Math.sin(T*13+p.x)*.03);p.light.distance=under?4:6.5;
+    p.label.position.set(p.x,(s.m==='stand'?0:p.y-1.62)+(s.c?1.45:2.02),p.z);
+    if(NET.chest.h===p.id&&!NET.chest.ld){const C=CHEST,fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw);if(C.o.parent!==scene)scene.add(C.o);C.o.position.set(p.x+fx*.42,.78+(p.y-EYE)*.9,p.z+fz*.42);C.o.rotation.set(0,p.yaw,0);C.o.scale.setScalar(.85)}}}
+function netHud(){if(!NET.on){$('netHud').textContent='';return}const L=['Crew "'+NET.code+'"'+(NET.host?' · you host':'')];
+  L.push(NET.name+' (you)'+(NET.muted||NET.noMic?' · mic off [N]':NET.talk?' · talking':''));
+  for(const p of NET.peers.values()){const sp=NET.room&&NET.room.remoteParticipants.get(p.id),dead=p.st&&p.st.r===NET.round&&!p.st.a&&G.phase!=='menu';
+    L.push(p.name+(p.id===NET.hostId?' (host)':'')+(dead?' · lost':'')+(sp&&sp.isSpeaking?' · talking':''))}
+  $('netHud').textContent=L.join('\n')}
+
+// ---------- messages ----------
+function netRecv(data,from,name){let m;try{m=JSON.parse(data)}catch(e){return}if(!m||from===NET.id)return;const p=netPeer(from,name);p.seen=performance.now();
+  switch(m.k){
+    case 'p':p.st=m;break;
+    case 'hello':if(NET.host){netSend({k:'host'},true,[from]);if(NET.live)netSend(netStartMsg(),true,[from])}break;
+    case 'host':if(!NET.host){NET.hostId=from;netStatus('Joined '+p.name+'\'s crew "'+NET.code+'". Waiting for them to enter the cave.')}break;
+    case 'start':if(!NET.host)netStartClient(m,from);break;
+    case 'w':if(!NET.host&&from===NET.hostId&&m.r===NET.round){NET.wT=m.t;NET.wAt=performance.now();NET.mon=m.m;NET.ang=m.a}break;
+    case 'kill':if(!NET.host&&from===NET.hostId)netKilled(m.kind);break;
+    case 'creq':if(NET.host)hostChest(m.q,from);break;
+    case 'chest':if(!NET.host&&from===NET.hostId)chestApply(m.c);break;
+  }}
+function netStartMsg(){return{k:'start',cfg:G.cfg,t:G.t,r:NET.round,c:NET.chest}}
+// called from startGame()
+function netOnStart(){if(!NET.on)return;NET.mon=NET.ang=null;NET.wAt=0;NET.loaded=false;NET.tgt=null;
+  if(NET.host){NET.round++;NET.live=true;NET.chest={h:null,ld:0,mv:0};NET.peers.forEach(p=>p.dyingT=0);netSend(netStartMsg(),true)}
+  $('netEnd').textContent=''}
+function netStartClient(m,from){NET.hostId=from;NET.round=m.r;audioOn();startGame(m.cfg,false);G.t=m.t;NET.wT=m.t;NET.wAt=performance.now();
+  $('seed').value=m.cfg.seed;if(m.c&&(m.c.mv||m.c.h||m.c.ld))chestApply(m.c);else NET.chest=m.c||{h:null,ld:0,mv:0};
+  pause();say('Your crew is going in. Click to join them.')}
+function netOnEnd(won){if(!NET.on)return;
+  if(NET.host){if(won)NET.live=false;
+    // the round goes on for the others: free the monsters from the host's own death
+    if(MON.state==='grab'&&!MON.rg)toStalk();if(MON.state==='drown'){setState('sit');MON.sitT=SITC.sitTime}if(ANG.state==='chomp'&&!ANG.rc){ANG.state='patrol';angPickPatrol()}}
+  $('netEnd').textContent=won?'':NET.host?'Your crew is still down there. You can listen in, or start a new dive for everyone.':'Your crew is still down there. You can listen in until the host starts the next dive.'}
+function netKilled(kind){if(G.phase==='paused'){G.phase='play';$('pause').hidden=true}if(G.phase!=='play'||GRAB.on||DEATH.on)return;
+  if(kind==='grab')startGrab();else if(kind==='drown')startDrown();else startChomp()}
+function playerMsg(){const a=G.phase==='play'||G.phase==='paused'?1:0;
+  return{k:'p',r:NET.round,a,x:r3(P.x),z:r3(P.z),y:r3(camY),yaw:r3(G.yaw),p:r3(G.pitch),m:G.mode,c:G.crouchOn?1:0,s:r3(G.spdNow||0),l:r3(HS.raise),n:r3(G.noise||0),vx:r3(G.velX||0),vz:r3(G.velZ||0),sn:r3(G.sn||0),u:camY<G.level-.02?1:0}}
+function worldMsg(){const m=MON.ready?{v:MON.obj.visible?1:0,x:r3(MON.x),z:r3(MON.z),y:r3(MON.y||0),yaw:r3(MON.yaw),st:MON.state,sp:r3(MON.spd),af:r3(MON.af||0),rf:r3(MON.rf||0),sk:r3(MON.sitK||0),lk:r3(MON.look||0),gt:r3(MON.grabT||0)}:null;
+  return{k:'w',t:r3(G.t),r:NET.round,m,a:{on:ANG.on?1:0,x:r3(ANG.x),z:r3(ANG.z),yaw:r3(ANG.yaw),st:ANG.state,red:r3(ANG.red),cT:r3(ANG.cT||0),sp:r3(ANG.spd||0),hd:r3(ANG.heard||0),hr:r3(ANG.hearR||0)}}}
+function netTick(dt){
+  if(G.phase==='play')G.sn=surfaceNoise();
+  NET.talk=!!(NET.room&&!NET.muted&&!NET.noMic&&NET.room.localParticipant.isSpeaking&&G.phase==='play');
+  // the tide clock follows the host's
+  if(!NET.host&&NET.wAt&&(G.phase==='play'||G.phase==='paused')&&!DEATH.on&&!GRAB.on){const tgt=NET.wT+(performance.now()-NET.wAt)/1000,e=tgt-G.t;if(Math.abs(e)>1.5)G.t=tgt;else G.t+=e*Math.min(1,dt*2)}
+  NET.sT-=dt;if(NET.sT<=0){NET.sT=1/NETC.sendHz;netSend(playerMsg(),false)}
+  if(NET.host&&NET.live){NET.wTk-=dt;if(NET.wTk<=0){NET.wTk=1/NETC.worldHz;netSend(worldMsg(),false)}}
+  NET.hT-=dt;if(NET.hT<=0){NET.hT=.4;netHud();const now=performance.now();for(const p of[...NET.peers.values()])if(NET.local&&now-p.seen>NETC.timeout*1000)netGone(p.id)}
+  netAudio(dt)}
+// the host keeps the cave alive while it is paused or dead
+function hostWorld(dt){G.t+=dt;const lv=G.t<G.grace?-.06:Math.min(CEIL+.3,-.06+(G.t-G.grace)*G.rate);G.level=lv;
+  if(!ANG.spawned&&lv>=WAIST)spawnAngler();if(GRAB.on||DEATH.on)return;updateMonster(dt);updateAngler(dt)}
+
+// ---------- the host's monsters chase whoever is closest ----------
+// The AI was written against the local player (P, camY, G.noise ...). For a crewmate, swap their reported state in, run the AI, swap back.
+function netPick(x,z){let best=null,bd=1e9;
+  if(G.phase==='play'&&!GRAB.on&&!DEATH.on){best='me';bd=Math.hypot(P.x-x,P.z-z)}
+  for(const p of NET.peers.values()){if(!peerOn(p)||(p.dyingT&&T-p.dyingT<8))continue;const d=Math.hypot(p.st.x-x,p.st.z-z);if(d<bd){bd=d;best=p}}
+  return best==='me'?null:best||NET.none}
+const _sv={};
+function netSwapIn(p){if(!p)return false;const s=p.st;
+  Object.assign(_sv,{x:P.x,z:P.z,y:camY,n:G.noise,c:G.crouchOn,vx:G.velX,vz:G.velZ,l:HS.raise,m:G.mode,s:G.spdNow,ex:EYEV.x,ey:EYEV.y,ez:EYEV.z});
+  P.x=s.x;P.z=s.z;camY=s.y;G.noise=s.n||0;G.crouchOn=!!s.c;G.velX=s.vx||0;G.velZ=s.vz||0;HS.raise=s.l||0;G.mode=s.m||'stand';G.spdNow=s.s||0;EYEV.set(s.x,s.y,s.z);NET.tgt=p;return true}
+function netSwapOut(){const v=_sv;P.x=v.x;P.z=v.z;camY=v.y;G.noise=v.n;G.crouchOn=v.c;G.velX=v.vx;G.velZ=v.vz;HS.raise=v.l;G.mode=v.m;G.spdNow=v.s;EYEV.set(v.ex,v.ey,v.ez);NET.tgt=null}
+function netLookDir(v){const p=NET.tgt;if(p){const s=p.st,cp=Math.cos(s.p||0);return v.set(-Math.sin(s.yaw||0)*cp,Math.sin(s.p||0),-Math.cos(s.yaw||0)*cp)}return camera.getWorldDirection(v)}
+// true if the kill went to a crewmate (or to nobody), so the local one must not run
+function netKill(kind){const p=NET.tgt;if(!p)return false;if(p===NET.none)return true;p.dyingT=T;netSend({k:'kill',kind},true,[p.id]);
+  if(kind==='grab'){setState('grab');MON.rg=true;MON.spd=0;MON.grabT=0;MON.yaw=MON.want=Math.atan2(P.x-MON.x,P.z-MON.z);monPlay('Idle',.15)}
+  else if(kind==='chomp'){ANG.state='chomp';ANG.cT=0;ANG.red=1;ANG.rc=true;ANG.yaw=Math.atan2(P.x-ANG.x,P.z-ANG.z)}
+  return true}
+// the Lamplighter's grab of a crewmate, as everyone else sees it
+function rgUpdate(dt){MON.grabT+=dt;if(!GRAB.on)GRAB.t=MON.grabT;MON.spd=0;MON.rf=Math.max(0,MON.rf-dt*5);MON.af=Math.max(0,MON.af-dt*6);
+  monMix(dt);monPose(dt);placeMonster();if(MON.grabT>=GT.end){MON.rg=false;toStalk();MON.sus=0}}
+// a client draws the host's Lamplighter and angler
+function monFromNet(dt){const s=NET.mon;if(!s){if(MON.obj.visible)monVisual(dt);return}MON.obj.visible=!!s.v;if(!s.v)return;const k=Math.min(1,dt*10);
+  if(Math.hypot(s.x-MON.x,s.z-MON.z)>3){MON.x=s.x;MON.z=s.z}else{MON.x+=(s.x-MON.x)*k;MON.z+=(s.z-MON.z)*k}MON.y=(MON.y||0)+((s.y||0)-(MON.y||0))*k;
+  let da=s.yaw-MON.yaw;da=Math.atan2(Math.sin(da),Math.cos(da));MON.yaw+=da*k;MON.dist=Math.hypot(P.x-MON.x,P.z-MON.z);
+  if(s.st==='alert'&&MON.state!=='alert')roar(MON.dist);
+  if(MON.state!==s.st){MON.state=s.st;MON.stT=0}MON.spd=s.sp;MON.af=s.af;MON.rf=s.rf;MON.sitK=s.sk;MON.look=s.lk;if(s.st==='grab'&&!GRAB.on)GRAB.t=s.gt;
+  monVisual(dt)}
+function angFromNet(dt){const s=NET.ang;if(!s||!s.on){if(ANG.on)angHide();return}
+  if(!ANG.on){ANG.on=ANG.spawned=true;ANG.o.visible=true;ANG.x=s.x;ANG.z=s.z;ANG.yaw=s.yaw;ANG.state=s.st;
+    if(!G.flags.ang&&G.phase==='play'){G.flags.ang=1;say('Something heavy turns over in the water, far off. A small yellow light moves just above the surface.')}}
+  const k=Math.min(1,dt*10);if(Math.hypot(s.x-ANG.x,s.z-ANG.z)>3){ANG.x=s.x;ANG.z=s.z}else{ANG.x+=(s.x-ANG.x)*k;ANG.z+=(s.z-ANG.z)*k}
+  let da=s.yaw-ANG.yaw;da=Math.atan2(Math.sin(da),Math.cos(da));ANG.yaw+=da*k;
+  if(s.st==='charge'&&ANG.state!=='charge')growl(1);
+  ANG.state=s.st;ANG.red=s.red;ANG.cT=s.cT;ANG.spd=s.sp;ANG.heard=s.hd;ANG.hearR=s.hr;ANG.hearD=Math.hypot(P.x-ANG.x,P.z-ANG.z);
+  ANG.y=Math.max(.62,G.level-.55)+Math.sin(T*.9)*.03;anglerPose(dt)}
+
+// ---------- the chest belongs to the host ----------
+function netChestReq(q){if(NET.host)hostChest(q,NET.id);else netSend({k:'creq',q},true)}
+function hostChest(q,from){const c=NET.chest;
+  if(q.k==='pick'){if(c.h||c.ld)return;c.h=from;c.mv=1}
+  else if(q.k==='drop'){if(c.h!==from)return;c.h=null;c.x=q.x;c.z=q.z;c.y=q.y;c.yaw=q.yaw}
+  else if(q.k==='load'){if(c.h!==from)return;c.ld=1;c.h=null;NET.live=false;netSend(worldMsg(),true)}
+  else return;
+  netSend({k:'chest',c},true);chestApply(c)}
+function chestApply(c){NET.chest=c;const C=CHEST;
+  if(c.ld){if(NET.loaded)return;NET.loaded=true;const mine=C.held;C.held=false;chestLoad();if(!mine)say('Your crew heaves the chest into the boat. You\'re rowing out.');
+    if(G.phase==='end'){$('endTitle').textContent='Your crew made it out with the treasure';$('netEnd').textContent=''}return}
+  if(c.h===NET.id){if(!C.held)chestPick();return}
+  C.held=false;if(C.o.parent!==scene)scene.add(C.o);
+  if(c.h){C.x=C.z=1e9;C.y=C.vy=0;C.lid.rotation.x=0;C.o.scale.setScalar(.85);return}   // a crewmate carries it: drawn at their body
+  if(c.x!=null&&(Math.abs(C.x-c.x)>.01||Math.abs(C.z-c.z)>.01)){chestPlace(c.x,c.z,c.yaw);C.y=c.y;C.vy=c.y>0?-.01:0;C.o.position.y=c.y;C.lid.rotation.x=0}}
+function netChestKey(){const C=CHEST;if(C.held){const [bx,bz]=boatPos();if(Math.hypot(P.x-bx,P.z-bz)<2.4){netChestReq({k:'load'});return}chestDrop(true);return}
+  if(chestNear())netChestReq({k:'pick'})}
+
+// ---------- proximity voice ----------
+// each voice: lowpass (rock, water) -> gain (+ tremolo) -> HRTF panner at their head -> out, plus a send into one shared cave reverb
+let _verb=null;
+function netVerb(){if(_verb)return _verb;const sr=AC.sampleRate,len=Math.floor(sr*2.6),b=AC.createBuffer(2,len,sr);
+  for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let l=0;for(let i=0;i<len;i++){const t=i/sr;l+=(Math.random()*2-1-l)*.35;d[i]=l*Math.pow(1-i/len,2.2)*Math.exp(-t*1.4)*(t<.012?t/.012:1)}}
+  const cv=AC.createConvolver();cv.buffer=b;const out=AC.createGain();out.gain.value=.9;const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=180;cv.connect(hp).connect(out).connect(AC.destination);_verb=cv;return cv}
+function netChain(p){if(p.ch)return p.ch.nodes;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=16000;lp.Q.value=.8;
+  const g=AC.createGain(),pan=AC.createPanner();pan.panningModel='HRTF';pan.distanceModel='inverse';pan.refDistance=1.6;pan.maxDistance=80;pan.rolloffFactor=1.15;
+  const send=AC.createGain();send.gain.value=0;pan.connect(send);send.connect(netVerb());
+  const lfo=AC.createOscillator();lfo.frequency.value=5.5;const lf=AC.createGain(),lt=AC.createGain();lf.gain.value=lt.gain.value=0;lfo.connect(lf);lf.connect(lp.frequency);lfo.connect(lt);lt.connect(g.gain);lfo.start();
+  p.ch={lp,g,pan,send,lf,lt,lfo,nodes:[lp,g,pan],occT:0,los:true,cells:0};return p.ch.nodes}
+const _nv=new THREE.Vector3(),_bfsN={};
+function setPos(n,x,y,z){if(n.positionX){n.positionX.value=x;n.positionY.value=y;n.positionZ.value=z}else n.setPosition(x,y,z)}
+function netAudio(dt){if(!AC)return;const L=AC.listener,cp=camera.position;camera.getWorldDirection(_nv);
+  if(L.positionX){L.positionX.value=cp.x;L.positionY.value=cp.y;L.positionZ.value=cp.z;L.forwardX.value=_nv.x;L.forwardY.value=_nv.y;L.forwardZ.value=_nv.z;L.upX.value=0;L.upY.value=1;L.upZ.value=0}
+  else{L.setPosition(cp.x,cp.y,cp.z);L.setOrientation(_nv.x,_nv.y,_nv.z,0,1,0)}
+  const now=AC.currentTime,inCave=(G.phase==='play'||G.phase==='paused')&&M,lUnder=camY<G.level-.02&&G.phase==='play',myCell=M?cellOf(P.x,P.z):-1;
+  for(const p of NET.peers.values()){const c=p.ch;if(!c)continue;const s=p.st;let f=16000,gain=1,send=0,lf=0,lt=0;
+    if(inCave&&s&&s.r===NET.round&&s.a){setPos(c.pan,p.x,p.y,p.z);const d=Math.hypot(p.x-P.x,p.z-P.z);
+      c.occT-=dt;if(c.occT<=0){c.occT=.25;c.los=d<NETC.voiceMax&&clearPath(P.x,P.z,p.x,p.z,.05);
+        // how many cells of rock-bend lie between you: the cave carries a voice round corners, dimmer and duller with each one
+        const pc=cellOf(p.x,p.z);if(myCell>=0&&pc>=0){if(_bfsN.c!==myCell){_bfsN.c=myCell;_bfsN.D=bfsFrom(M,myCell)}c.cells=_bfsN.D[pc]>=0?_bfsN.D[pc]:9}else c.cells=c.los?0:3}
+      send=G.oF>.5?.04:.14+.26*clamp(d/14,0,1);
+      if(!c.los){const n=Math.max(1,c.cells);f=clamp(1700-280*(n-1),300,1700);gain=clamp(1-.13*n,.22,.85);send*=1.35}
+      if(s.u){f=Math.min(f,430);gain*=.7;lf=260;lt=.3*gain}           // they're underwater: a drowned gurgle
+      if(lUnder){f=Math.min(f,620);send*=.5;gain*=.8}               // you're underwater: everything through the water
+      if(d>NETC.voiceMax)gain=0}
+    else setPos(c.pan,camera.position.x,camera.position.y,camera.position.z+.01);   // lobby / end screen: plain voice
+    c.lp.frequency.setTargetAtTime(f,now,.08);c.g.gain.setTargetAtTime(gain,now,.08);c.send.gain.setTargetAtTime(send,now,.12);c.lf.gain.setTargetAtTime(lf,now,.1);c.lt.gain.setTargetAtTime(lt,now,.1)}}
+
+$('mpHost').addEventListener('click',()=>netConnect(true));
+$('mpJoin').addEventListener('click',()=>netConnect(false));
+$('mpLeave').addEventListener('click',netLeave);
+{let s=null;try{s=JSON.parse(localStorage.getItem('tidewater-net')||'null')}catch(e){}$('mpName').value=s&&s.name||'';$('mpRoom').value=_nq.get('crew')||s&&s.room||newSeed()}
 
 window.claude?.hot?.snapshot?.(()=>(G.phase==='play'||G.phase==='paused')?{phase:'play',cfg:G.cfg,t:G.t,p:[P.x,P.z,camY,G.yaw,G.pitch],str:G.str,br:G.br,ex:G.exhausted,fl:G.flags,st:SCR.stone}:{phase:'menu',cfg:G.cfg});
 
