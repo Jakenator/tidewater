@@ -1,0 +1,11 @@
+{
+  "name": "tidewater",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tidewater: a cave-diving horror game in the browser, with multiplayer and proximity voice.",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "livekit-server-sdk": "^2.20.2"
+  }
+}
