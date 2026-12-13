@@ -114,6 +114,10 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
 .keys{max-width:560px}
 #caveBox{display:none}.slot #caveBox{display:block}
 #lobby{display:flex;align-items:flex-end;pointer-events:none}
+#lTags{position:fixed;inset:0;pointer-events:none}
+.ltag{position:absolute;transform:translate(-50%,-100%);text-align:center;white-space:nowrap;text-shadow:0 0 4px #000,0 0 8px #000;line-height:1.15}
+.ltag b{display:block;font-weight:400;font-size:26px;color:var(--ink)}
+.ltag span{font-size:20px;color:var(--dim)}.ltag span.on{color:var(--hot2)}
 .lobbypanel{pointer-events:auto;width:min(520px,100%);max-height:100%;overflow-y:auto;background:rgba(0,0,0,.6);padding:16px 20px;border:1px solid var(--line)}
 #lList{list-style:none;padding:0;margin:4px 0 6px;font-size:22px}
 #lList li{display:flex;align-items:center;gap:10px;padding:4px 0;border-bottom:1px solid #2a2722}
@@ -191,6 +195,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
   </div>
 </div>
 <div id="lobby" class="ov" hidden>
+  <div id="lTags"></div>
   <div class="lobbypanel">
     <h2>Crew lobby</h2>
     <div class="opt"><span class="lab">Crew code</span><b class="code" id="lCode"></b><button class="small" id="lCopy">Copy code</button></div>
@@ -2266,21 +2271,20 @@ function lobbyUI(){if(G.phase!=='lobby')return;const R=lobbyRoster(),ul=$('lList
   $('lStatus').textContent=NET.host?(R.length<2?'Waiting for your crew. Send them the code.':all?'Everyone is ready. Start when you like.':'Start opens up once everyone is ready.'):(NET.live?'The dive has already started; you\'ll be pulled in.':'Waiting for '+(hostName||'the host')+' to start the dive.')}
 // the lobby scene: everyone's pirate in a row, lanterns up when ready
 const LOB={g:new THREE.Group(),bodies:new Map(),uiT:0};vScene.add(LOB.g);
-function lobLabel(sp,l1,l2,on){const c=document.createElement('canvas');c.width=320;c.height=84;const g=c.getContext('2d');g.textAlign='center';g.shadowColor='#000';g.shadowBlur=6;
-  g.font='32px Georgia,serif';g.fillStyle='rgba(236,230,216,.95)';g.fillText(l1,160,34);g.font='24px Georgia,serif';g.fillStyle=on?'#ffc46a':'rgba(200,190,170,.7)';g.fillText(l2,160,70);
-  if(sp.material.map)sp.material.map.dispose();sp.material.map=new THREE.CanvasTexture(c);sp.material.needsUpdate=true}
 function updateLobby(dt){V.t+=dt;const R=lobbyRoster(),n=R.length,keep=new Set(R.map(x=>x.id));
-  for(const [id,b] of LOB.bodies)if(!keep.has(id)){LOB.g.remove(b.p.root,b.lab);LOB.bodies.delete(id)}
-  R.forEach((x,i)=>{let b=LOB.bodies.get(x.id);if(!b){const p=makePirate();p.setFP(false);const lab=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false,fog:false}));lab.scale.set(1.25,.33,1);LOB.g.add(p.root,lab);b={p,lab,key:'',ph:Math.random()*6};LOB.bodies.set(x.id,b)}
-    const key=[x.name,x.rd,x.lk,x.host,x.inGame].join('|');if(b.key!==key){b.key=key;b.p.look(x.lk);lobLabel(b.lab,x.name,x.inGame?'in the cave':x.rd?'Ready':'Not ready',x.rd)}
+  for(const [id,b] of LOB.bodies)if(!keep.has(id)){LOB.g.remove(b.p.root);b.tag.remove();LOB.bodies.delete(id)}
+  R.forEach((x,i)=>{let b=LOB.bodies.get(x.id);if(!b){const p=makePirate();p.setFP(false);const tag=document.createElement('div');tag.className='ltag';tag.append(document.createElement('b'),document.createElement('span'));$('lTags').append(tag);LOB.g.add(p.root);b={p,tag,key:'',ph:Math.random()*6};LOB.bodies.set(x.id,b)}
+    const key=[x.name,x.rd,x.lk,x.host,x.inGame].join('|');if(b.key!==key){b.key=key;b.p.look(x.lk);b.tag.firstChild.textContent=x.name;b.tag.lastChild.textContent=x.inGame?'in the cave':x.rd?'Ready':'Not ready';b.tag.lastChild.className=x.rd?'on':''}
     const px=(i-(n-1)/2)*1.2;b.p.root.position.set(px,0,0);b.p.root.rotation.set(0,Math.sin(V.t*.35+b.ph)*.3,0);
-    b.p.update(dt,{speed:0,crouch:0,swim:0,lantern:x.rd?1:0,aimW:null,pitch:0,t:V.t+b.ph});b.lab.position.set(px,2.3,0)});
+    b.p.update(dt,{speed:0,crouch:0,swim:0,lantern:x.rd?1:0,aimW:null,pitch:0,t:V.t+b.ph});b.at=px});
   VP.root.visible=false;LOB.g.visible=true;vWater.visible=false;vFloor.visible=true;const span=Math.max(1,n)*1.2;vFloor.scale.set(Math.max(1,(span+1)/3.6),1,1);
   vLamp.intensity=1.1;vLamp.position.set(0,2.4,1.8);const off=innerWidth>760?span*.38+.7:0,d=Math.max(4.2,span*1.6+1.5);
   vCam.position.set(-off,1.5,d);vCam.lookAt(-off,1.1,0);
   LOB.uiT-=dt;if(LOB.uiT<=0){LOB.uiT=.3;lobbyUI()}
-  postMat.uniforms.uw.value=0;postMat.uniforms.danger.value=0;postMat.uniforms.time.value=T;
-  renderer.setRenderTarget(rt);renderer.render(vScene,vCam);renderer.setRenderTarget(null);renderer.render(postScene,postCam)}
+  vCam.updateMatrixWorld(true);for(const b of LOB.bodies.values()){_lv.set(b.at,2.2,0).project(vCam);b.tag.style.left=((_lv.x+1)/2*innerWidth).toFixed(1)+'px';b.tag.style.top=((1-_lv.y)/2*innerHeight).toFixed(1)+'px'}
+  // the lobby is drawn at full resolution (no pixelation pass) with lighter fog, so everyone reads clearly
+  const fd=vScene.fog.density;vScene.fog.density=.03;renderer.setRenderTarget(null);renderer.render(vScene,vCam);vScene.fog.density=fd}
+const _lv=new THREE.Vector3();
 // customize: name and garb colour
 function openCrew(){G.phase='crew';$('menu').hidden=true;$('lobby').hidden=true;$('crew').hidden=false;VP.look(LOOK);crewSw()}
 function crewSw(){const box=$('cSw');if(!box.children.length)LOOKS.forEach((L,i)=>{const b=document.createElement('button');b.style.background='linear-gradient(135deg,#'+L.coat.toString(16).padStart(6,'0')+' 62%,#'+L.sash.toString(16).padStart(6,'0')+' 62%)';b.title=L.n;b.setAttribute('aria-label',L.n);
