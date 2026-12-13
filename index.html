@@ -542,10 +542,13 @@ const SCR={stone:1,n:0,len:0,last:null,lastN:new THREE.Vector3(),cx:0,cy:0,conta
 function scrReset(){SCR.n=0;SCR.len=0;SCR.last=null;SCR.dirty=-1;scrGeo.setDrawRange(0,0)}
 const _s1=new THREE.Vector3(),_s2=new THREE.Vector3();
 function scrAdd(a,b,n){if(SCR.n>=MAXQ)return;_s1.subVectors(b,a);const L=_s1.length();if(L<1e-4)return;
-  const sz=.25+.75*SCR.stone;_s2.crossVectors(_s1,n).normalize().multiplyScalar((.011+Math.random()*.006)*sz);
+  const sz=.25+.75*SCR.stone,w=(.011+Math.random()*.006)*sz;scrQuad(a,b,n,w);if(NET.on)netScr(a,b,n,w);
+  SCR.len+=L;SCR.moved+=L;SCR.stone=Math.max(0,SCR.stone-L*sz/STONE_LIFE)}
+// one scratch segment into the shared mesh (yours or a crewmate's)
+function scrQuad(a,b,n,w){if(SCR.n>=MAXQ)return;_s1.subVectors(b,a);_s2.crossVectors(_s1,n).normalize().multiplyScalar(w);
   const o=SCR.n*12,put=(k,p,sg)=>{const i=o+k*3;scrPos[i]=p.x+_s2.x*sg;scrPos[i+1]=p.y+_s2.y*sg;scrPos[i+2]=p.z+_s2.z*sg;scrNrm[i]=n.x;scrNrm[i+1]=n.y;scrNrm[i+2]=n.z};
   put(0,a,-1);put(1,a,1);put(2,b,-1);put(3,b,1);
-  if(SCR.dirty<0)SCR.dirty=SCR.n;SCR.n++;SCR.len+=L;SCR.moved+=L;SCR.stone=Math.max(0,SCR.stone-L*sz/STONE_LIFE);scrGeo.setDrawRange(0,SCR.n*6)}
+  if(SCR.dirty<0)SCR.dirty=SCR.n;SCR.n++;scrGeo.setDrawRange(0,SCR.n*6)}
 function scrFlush(){if(SCR.dirty<0)return;for(const k of['position','normal']){const at=scrGeo.attributes[k];at.updateRange.offset=SCR.dirty*12;at.updateRange.count=(SCR.n-SCR.dirty)*12;at.needsUpdate=true}SCR.dirty=-1}
 const MON={ready:false,obj:null,mixer:null,acts:{},cur:'',cell:-1,prev:-1,next:-1,x:0,z:0,yaw:0,want:0,wait:0,pause:0,stepT:0,light:null,state:'stalk',sus:0,lkp:{x:0,z:0},lkv:{x:0,z:0},lost:0,stT:0,roarCD:0,spd:0,path:[],stuck:0,listen:0,af:0,rf:0,dist:99,range:0,harmless:false};
 const solid=(bx,bz)=>bx<0||bz<0||bx>=GW||bz>=GW||!open[bz*GW+bx];
@@ -923,7 +926,7 @@ const G={phase:'menu',cfg:{N:9,cx:1,seed:''},t:0,level:-.06,yaw:0,pitch:0,str:1,
 G.view='fp';G.spdNow=0;G.crouchOn=false;G.cAmt=0;G.velX=0;G.velZ=0;G.noise=0;G.debug=false;
 const P={x:0,z:0};let camY=EYE,T=0,keys={},locked=false,noLock=false;
 const MB={l:false,r:false};
-const NET={on:false,host:false,id:'',name:'',code:'',round:0,peers:new Map(),tgt:null,live:false,muted:false,talk:false,mon:null,ang:null,chest:{h:null,ld:0,mv:0},hostId:''};
+const NET={scrOut:[],scrAll:[],on:false,host:false,id:'',name:'',code:'',round:0,peers:new Map(),tgt:null,live:false,muted:false,talk:false,mon:null,ang:null,chest:{h:null,ld:0,mv:0},hostId:''};
 
 function say(s){const m=$('msg');m.textContent=s;m.style.opacity=1;G.msgT=5}
 
@@ -2016,17 +2019,25 @@ function netHud(){if(!NET.on){$('netHud').textContent='';return}const L=['Crew "
 function netRecv(data,from,name){let m;try{m=JSON.parse(data)}catch(e){return}if(!m||from===NET.id)return;const p=netPeer(from,name);p.seen=performance.now();
   switch(m.k){
     case 'p':p.st=m;break;
-    case 'hello':if(NET.host){netSend({k:'host'},true,[from]);if(NET.live)netSend(netStartMsg(),true,[from])}break;
+    case 'hello':if(NET.host){netSend({k:'host'},true,[from]);if(NET.live){netSend(netStartMsg(),true,[from]);scrSendAll(NET.scrAll,[from])}}break;
     case 'host':if(!NET.host){NET.hostId=from;netStatus('Joined '+p.name+'\'s crew "'+NET.code+'". Waiting for them to enter the cave.')}break;
     case 'start':if(!NET.host)netStartClient(m,from);break;
     case 'w':if(!NET.host&&from===NET.hostId&&m.r===NET.round){NET.wT=m.t;NET.wAt=performance.now();NET.mon=m.m;NET.ang=m.a}break;
     case 'kill':if(!NET.host&&from===NET.hostId)netKilled(m.kind);break;
     case 'creq':if(NET.host)hostChest(m.q,from);break;
     case 'chest':if(!NET.host&&from===NET.hostId)chestApply(m.c);break;
+    case 's':if(m.r===NET.round&&(G.phase==='play'||G.phase==='paused'||G.phase==='end'))scrRecv(m.q);break;
   }}
+// ---------- scratches: everyone's marks on the rock are shared ----------
+// each segment is 10 numbers: a.xyz, b.xyz, normal.xyz, half-width. The host keeps the whole round's marks for late joiners.
+function netScr(a,b,n,w){NET.scrOut.push(r3(a.x),r3(a.y),r3(a.z),r3(b.x),r3(b.y),r3(b.z),r3(n.x),r3(n.y),r3(n.z),Math.round(w*1e4)/1e4)}
+const _sa=new THREE.Vector3(),_sb=new THREE.Vector3(),_sn=new THREE.Vector3();
+function scrRecv(q){if(!Array.isArray(q))return;for(let i=0;i+9<q.length;i+=10){_sa.set(q[i],q[i+1],q[i+2]);_sb.set(q[i+3],q[i+4],q[i+5]);_sn.set(q[i+6],q[i+7],q[i+8]);scrQuad(_sa,_sb,_sn,q[i+9])}
+  if(NET.host)for(const v of q)NET.scrAll.push(v)}
+function scrSendAll(q,to){for(let i=0;i<q.length;i+=1200)netSend({k:'s',r:NET.round,q:q.slice(i,i+1200)},true,to)}
 function netStartMsg(){return{k:'start',cfg:G.cfg,t:G.t,r:NET.round,c:NET.chest}}
 // called from startGame()
-function netOnStart(){if(!NET.on)return;NET.mon=NET.ang=null;NET.wAt=0;NET.loaded=false;NET.tgt=null;
+function netOnStart(){if(!NET.on)return;NET.scrOut=[];NET.scrAll=[];NET.mon=NET.ang=null;NET.wAt=0;NET.loaded=false;NET.tgt=null;
   if(NET.host){NET.round++;NET.live=true;NET.chest={h:null,ld:0,mv:0};NET.peers.forEach(p=>p.dyingT=0);netSend(netStartMsg(),true)}
   $('netEnd').textContent=''}
 function netStartClient(m,from){NET.hostId=from;NET.round=m.r;audioOn();startGame(m.cfg,false);G.t=m.t;NET.wT=m.t;NET.wAt=performance.now();
@@ -2049,6 +2060,7 @@ function netTick(dt){
   // the tide clock follows the host's
   if(!NET.host&&NET.wAt&&(G.phase==='play'||G.phase==='paused')&&!DEATH.on&&!GRAB.on){const tgt=NET.wT+(performance.now()-NET.wAt)/1000,e=tgt-G.t;if(Math.abs(e)>1.5)G.t=tgt;else G.t+=e*Math.min(1,dt*2)}
   NET.sT-=dt;if(NET.sT<=0){NET.sT=1/NETC.sendHz;netSend(playerMsg(),false)}
+  NET.scT=(NET.scT||0)-dt;if(NET.scT<=0&&NET.scrOut.length){NET.scT=.2;const q=NET.scrOut;NET.scrOut=[];if(NET.host)for(const v of q)NET.scrAll.push(v);scrSendAll(q)}
   if(NET.host&&NET.live){NET.wTk-=dt;if(NET.wTk<=0){NET.wTk=1/NETC.worldHz;netSend(worldMsg(),false)}}
   NET.hT-=dt;if(NET.hT<=0){NET.hT=.4;netHud();const now=performance.now();for(const p of[...NET.peers.values()])if(NET.local&&now-p.seen>NETC.timeout*1000)netGone(p.id)}
   netAudio(dt)}
