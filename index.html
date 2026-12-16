@@ -1143,7 +1143,14 @@ const cellOf=(x,z)=>{if(!M)return -1;if(MOUTH){loc(x,z);if(inCove(LU,LV))return 
 const nbrs=c=>{const N=M.N,o=[];for(let d=0;d<4;d++)if(M.mask[c]>>d&1)o.push(c+DX[d]+DY[d]*N);return o};
 const _bfs={c:-1,D:null};function distTo(c){if(_bfs.c!==c){_bfs.c=c;_bfs.D=bfsFrom(M,c)}return _bfs.D}
 function clearPath(ax,az,bx,bz,r){const dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),n=Math.max(1,Math.ceil(L/.28));for(let i=1;i<=n;i++){const t=i/n;if(hits(ax+dx*t,az+dz*t,r,true))return false}return true}
-function setState(s){if(MON.state!==s){MON.state=s;MON.stT=0}}
+function setState(s){if(MON.state!==s){MON.state=s;MON.stT=0;MON.looks=null}}
+// at a fork he usually just picks a way and keeps walking; now and then he stops, looks down each open way, then goes
+const MJ={lookChance:.3,huntLookChance:.35,lookEach:.42,flow:1.1};
+// lookChance / huntLookChance: how often he stops to look at a fork (wandering / hunting). lookEach: seconds per way. flow: how early (m) he turns for the next tunnel
+function monLooks(c,opts,pick){const cc=cellC(c),ang=n=>{const p=cellC(n);return Math.atan2(p.x-cc.x,p.z-cc.z)};
+  MON.looks=opts.filter(n=>n!==pick).sort(()=>Math.random()-.5).map(ang);MON.looks.push(ang(pick));MON.lookT=MJ.lookEach}
+function monLookStep(dt){if(!MON.looks||!MON.looks.length)return false;MON.spd=0;MON.want=MON.looks[0];MON.lookT-=dt;
+  if(MON.lookT<=0){MON.looks.shift();MON.lookT=MJ.lookEach*(.8+Math.random()*.4)}return true}
 function monSpawnAt(c){const p=cellC(c);Object.assign(MON,{cell:c,prev:-1,next:c,x:p.x,z:p.z,wait:0,pause:0,state:'stalk',sus:0,lost:0,stT:0,spd:0,y:0,sitT:0,sitK:0,look:0,heard:0,path:[],listen:0,af:0,lastCell:c,trailNext:-1,grabT:0});MON.obj.visible=true;MON.cur='';monPlay('Walk',0);monNext();const t=cellC(MON.next);MON.yaw=MON.want=Math.atan2(t.x-p.x,t.z-p.z);placeMonster()}
 function monNext(){const o=nbrs(MON.cell).filter(n=>n!==MON.prev);MON.next=o.length?o[Math.floor(Math.random()*o.length)]:(MON.prev>=0?MON.prev:MON.cell)}
 function spawnMonster(){if(!MON.ready||!M)return;const D=bfsFrom(M,M.start),N=M.N,min=Math.max(4,Math.floor(M.pathLen*.5));let cs=[];
@@ -1182,19 +1189,20 @@ function sense(dt){const dx=P.x-MON.x,dz=P.z-MON.z,d=Math.hypot(dx,dz);MON.dist=
   if(visual||(MON.state==='chase'&&losOK)){MON.lkp.x=P.x;MON.lkp.z=P.z;MON.lkv.x=G.velX||0;MON.lkv.z=G.velZ||0;MON.lost=0}}
 function chooseNext(){const c=MON.trailCell,opts=nbrs(c).filter(n=>n!==MON.trailPrev);
   if(!opts.length){MON.trailNext=MON.trailPrev>=0?MON.trailPrev:c;return}
-  if(opts.length>1){const hk=MON.investigating?1:clamp(MON.stT/MC.huntDecay,0,1);MON.listen=(.55+Math.random()*.8)*(.3+.7*hk);MON.lookA=MON.yaw}
+  MON.listen=0;
   const pc=cellOf(P.x,P.z),D=pc>=0?distTo(pc):null,cc=cellC(c);let pick=null;
   if(D&&Math.random()<MC.guess)pick=opts.reduce((a,b)=>D[b]<D[a]?b:a);
   else if(MON.firstJ&&Math.hypot(MON.lkv.x,MON.lkv.z)>.3){const vl=Math.hypot(MON.lkv.x,MON.lkv.z),al=n=>{const p=cellC(n);return((p.x-cc.x)*MON.lkv.x+(p.z-cc.z)*MON.lkv.z)/vl};pick=opts.reduce((a,b)=>al(b)>al(a)?b:a)}
   else pick=opts[Math.floor(Math.random()*opts.length)];
+  if(opts.length>1&&Math.random()<MJ.huntLookChance)monLooks(c,opts,pick);
   MON.firstJ=false;MON.trailNext=pick;MON.guessRight=D?D[pick]<=Math.min(...opts.map(o=>D[o])):null}
 function stalkUpdate(dt){
   if(MON.sus>=1&&MON.seen){detect();return}
   if(MON.sus>=.8&&MON.heard>0){MON.lkp.x=P.x+(Math.random()-.5)*3;MON.lkp.z=P.z+(Math.random()-.5)*3;MON.lkv.x=MON.lkv.z=0;startHunt(MC.investigateTime,true);return}
   if(MON.sus>.35){MON.want=Math.atan2(P.x-MON.x,P.z-MON.z);MON.spd=0;return}   // something caught his attention: he stops and looks
-  if(MON.pause>0){MON.pause-=dt;MON.spd=0;return}
+  if(monLookStep(dt))return;
   MON.spd=MC.walk*waterSlow();const t=cellC(MON.next);
-  if(Math.hypot(t.x-MON.x,t.z-MON.z)<.3){MON.prev=MON.cell;MON.cell=MON.next;monNext();if(Math.random()<.18)MON.pause=1+Math.random()*2.2}
+  if(Math.hypot(t.x-MON.x,t.z-MON.z)<MJ.flow){MON.prev=MON.cell;MON.cell=MON.next;monNext();const o=nbrs(MON.cell).filter(n=>n!==MON.prev);if(o.length>1&&Math.random()<MJ.lookChance)monLooks(MON.cell,o,MON.next)}
   else navigate(t.x,t.z,MON.spd,dt,true)}
 function alertUpdate(dt){MON.spd=0;MON.want=Math.atan2(P.x-MON.x,P.z-MON.z);if(MON.stT>MC.alertTime){setState('chase');MON.spd=MC.chaseStart}}
 function chaseUpdate(dt){
@@ -1207,13 +1215,13 @@ function chaseUpdate(dt){
 function huntUpdate(dt){
   if(MON.sus>=1&&MON.seen){detect();return}
   MON.huntLeft-=dt;if(MON.huntLeft<=0){toStalk();return}
-  if(MON.listen>0){MON.listen-=dt;MON.spd=0;MON.want=MON.lookA+Math.sin(MON.listen*3.1)*.85;return}
+  if(monLookStep(dt))return;
   const hk=clamp(MON.stT/MC.huntDecay,0,1),hv=MON.investigating?MC.huntSpeed*.8:MC.huntSpeed+(MON.huntV0-MC.huntSpeed)*(1-hk*hk*(3-2*hk));
   MON.spd+=(hv-MON.spd)*Math.min(1,dt*3);const s=MON.spd*waterSlow();
   if(!MON.reached){navigate(MON.lkp.x,MON.lkp.z,s,dt,true);
     if(Math.hypot(MON.lkp.x-MON.x,MON.lkp.z-MON.z)<.9||cellOf(MON.lkp.x,MON.lkp.z)<0){MON.reached=true;MON.trailCell=cellOf(MON.x,MON.z);if(MON.trailCell<0)MON.trailCell=M.start;MON.trailPrev=MON.lastCell!==MON.trailCell?MON.lastCell:-1;chooseNext()}}
   else{const c=cellC(MON.trailNext);navigate(c.x,c.z,s,dt,false);
-    if(Math.hypot(c.x-MON.x,c.z-MON.z)<.45){MON.trailPrev=MON.trailCell;MON.trailCell=MON.trailNext;chooseNext()}}}
+    if(Math.hypot(c.x-MON.x,c.z-MON.z)<MJ.flow*.8){MON.trailPrev=MON.trailCell;MON.trailCell=MON.trailNext;chooseNext()}}}
 function updateMonster(dt){
   if(!MON.ready)return;
   if(NET.on&&!NET.host&&!GRAB.on&&!(DEATH.on&&DEATH.kind==='drown')){monFromNet(dt);return}   // a crewmate: the host runs him
