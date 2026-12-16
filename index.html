@@ -102,6 +102,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
 .go:disabled{opacity:.5;cursor:default}
 #netHud{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:calc(14px + env(safe-area-inset-top,0px));color:var(--dim);font-size:19px;line-height:1.35;white-space:pre;text-shadow:0 0 4px #000}
 #netEnd{color:var(--hot2)}
+#netLoad{background:#050505;z-index:5}#netLoadP{color:var(--dim);letter-spacing:.08em}
 #menu{justify-content:flex-end}
 .scr{max-width:760px}
 .mnav{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-top:6px}
@@ -224,6 +225,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
   </div>
 </div>
 
+<div id="netLoad" class="ov center" hidden><div class="box"><h2>Into the cave</h2><p id="netLoadP"></p></div></div>
 <div id="fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none"></div>
 <div id="hud" hidden>
   <div id="netHud"></div>
@@ -1990,7 +1992,7 @@ function render(dt){
 
 let last=performance.now();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;
-  if(G.phase==='play')update(dt);else if(NET.on&&NET.host&&NET.live&&(G.phase==='end'||G.phase==='paused'))hostWorld(dt);
+  if(G.phase==='play'&&!NET.loading)update(dt);else if(NET.on&&NET.host&&NET.live&&!NET.loading&&(G.phase==='end'||G.phase==='paused'))hostWorld(dt);
   if(NET.on)netTick(dt);
   else if(G.phase==='menu'){G.yaw=MENUCAM.yaw+Math.sin(T*.21)*.22;G.pitch=.04+Math.sin(T*.37)*.03;camY=EYE+Math.sin(T*.8)*.02;G.level=-.06}
   if(G.phase==='crew'){updateViewer(dt);return}
@@ -2031,7 +2033,7 @@ addEventListener('resize',()=>{if(!$('gen').hidden)drawGen()});
 $('resume').addEventListener('click',e=>{e.stopPropagation();audioOn();lock()});
 $('pause').addEventListener('click',e=>{if(e.target.closest('button'))return;lock()});
 function toMenu(){NET.live=false;G.phase='menu';$('lobby').hidden=true;GRAB.on=GRAB.show=false;$('pause').hidden=true;$('end').hidden=true;$('hud').hidden=true;$('menu').hidden=false;sound(0,400);if(document.pointerLockElement)document.exitPointerLock();setSeg('sizeSeg',G.cfg.N);setSeg('cxSeg',G.cfg.cx);setSeg('shapeSeg',G.cfg.shape??1);setSeg('formSeg',G.cfg.form??1);$('seed').value=G.cfg.seed;menuPreview();if(NET.on)showLobby();else showScr('sMain')}
-$('quit').addEventListener('click',e=>{e.stopPropagation();toMenu()});
+$('quit').addEventListener('click',e=>{e.stopPropagation();if(NET.on)netLeave(NET.host?'You left, and the crew ended with you.':'You left the crew.');toMenu()});
 $('noLockBtn').addEventListener('click',e=>{e.stopPropagation();noLock=true;$('lockNote').hidden=true;audioOn();resume()});
 $('toMenu').addEventListener('click',toMenu);
 $('again').addEventListener('click',()=>{if(NET.on&&!NET.host)return;audioOn();startGame(G.cfg,true)});
@@ -2081,14 +2083,15 @@ async function netConnect(asHost){if(NET.on||NET.busy)return;NET.stEl=$(asHost?'
     if(NET.noMic)say('No microphone found: you can listen but not talk.');
   }catch(e){netReset('Couldn\'t connect: '+(e&&e.message||e))}
   NET.busy=false}
-function netLeave(){if(NET.host)netSend({k:'bye'},true);const r=NET.room;setTimeout(()=>{netReset('Left the crew.')},NET.host&&r?150:0)}
+function netLeave(msg){if(NET.host)netSend({k:'bye'},true);netReset(msg||'Left the crew.')}
 addEventListener('pagehide',()=>{if(NET.on&&NET.host)netSend({k:'bye'},true)});
 // the host is the crew: when they go, everyone else is sent back to the main menu
 function netHostGone(){const msg='The host left, so the crew has ended.';NET.hostId='';netReset(msg);if(G.phase==='crew')crewBack();
   if(G.phase==='play'||G.phase==='paused'||G.phase==='end'){GRAB.on=DEATH.on=false;toMenu()}$('mainNote').textContent=msg}
-function netReset(msg){const r=NET.room;NET.room=null;if(NET.bc){NET.bc.close();NET.bc=null}
+function netReset(msg){const r=NET.room,wasHost=NET.host;NET.room=null;NET.loading=null;$('netLoad').hidden=true;if(NET.bc){NET.bc.close();NET.bc=null}
   for(const id of[...NET.peers.keys()])netGone(id);Object.assign(NET,{on:false,host:false,live:false,tgt:null,mon:null,ang:null,wAt:0,talk:false,round:0});parReset(null);
-  if(r)try{r.disconnect()}catch(e){}netUI();$('netHud').textContent='';
+  if(r){const go=()=>{try{r.disconnect()}catch(e){}};if(wasHost)setTimeout(go,250);else go()}   // the host lingers a moment so its goodbye gets out
+  netUI();$('netHud').textContent='';
   if(G.phase==='lobby'||NET.stEl===$('lStatus')){NET.stEl=null;if(G.phase==='lobby'){G.phase='menu';$('lobby').hidden=true;showScr('sMain')}}netStatus(msg||'')}
 function netMute(){NET.muted=!NET.muted;if(NET.room)NET.room.localParticipant.setMicrophoneEnabled(!NET.muted).catch(()=>{});say(NET.muted?'Your microphone is off (N).':'Your microphone is on.');netHud()}
 
@@ -2126,7 +2129,7 @@ function netHud(){if(!NET.on){$('netHud').textContent='';return}const L=['Crew "
 // ---------- messages ----------
 function netRecv(data,from,name){let m;try{m=JSON.parse(data)}catch(e){return}if(!m||from===NET.id)return;const p=netPeer(from,name);p.seen=performance.now();
   switch(m.k){
-    case 'p':p.st=m;break;
+    case 'p':if(p.st&&m.r===p.st.r&&m.q!=null&&p.st.q!=null&&m.q<=p.st.q)break;if(p.st&&m.r<p.st.r)break;p.st=m;break;
     case 'hello':if(NET.host){netSend({k:'host',cave:NET.cave},true,[from]);if(NET.live){netSend(netStartMsg(),true,[from]);scrSendAll(NET.scrAll,[from])}}break;
     case 'bye':if(!NET.host&&from===NET.hostId)netHostGone();break;
     case 'host':if(!NET.host){NET.hostId=from;NET.cave=m.cave||''}break;
@@ -2148,7 +2151,7 @@ function scrRecv(q){if(!Array.isArray(q))return;for(let i=0;i+9<q.length;i+=10){
 function scrSendAll(q,to){for(let i=0;i<q.length;i+=1200)netSend({k:'s',r:NET.round,q:q.slice(i,i+1200)},true,to)}
 function netStartMsg(){return{k:'start',cfg:G.cfg,t:G.t,r:NET.round,c:NET.chest,ph:PAR.st==='fly'?PAR.to:PAR.h}}
 // called from startGame()
-function netOnStart(){if(!NET.on)return;NET.ready=false;$('lobby').hidden=true;NET.scrOut=[];NET.scrAll=[];NET.mon=NET.ang=null;NET.wAt=0;NET.loaded=false;NET.tgt=null;
+function netOnStart(){if(!NET.on)return;const t0=performance.now();NET.loading={min:t0+1500,until:t0+9000};$('netLoad').hidden=false;$('netLoadP').textContent='Lighting the lanterns…';NET.ready=false;$('lobby').hidden=true;NET.scrOut=[];NET.scrAll=[];NET.mon=NET.ang=null;NET.wAt=0;NET.loaded=false;NET.tgt=null;
   if(NET.host){NET.round++;NET.live=true;NET.chest={h:null,ld:0,mv:0};NET.peers.forEach(p=>p.dyingT=0);parReset(NET.id);netSend(netStartMsg(),true)}
   $('netEnd').textContent=''}
 function netStartClient(m,from){NET.hostId=from;NET.round=m.r;audioOn();startGame(m.cfg,false);G.t=m.t;NET.wT=m.t;NET.wAt=performance.now();
@@ -2162,12 +2165,12 @@ function netOnEnd(won){if(!NET.on)return;
 function netKilled(kind){if(G.phase==='paused'){G.phase='play';$('pause').hidden=true}if(G.phase!=='play'||GRAB.on||DEATH.on)return;
   if(kind==='grab')startGrab();else if(kind==='drown')startDrown();else startChomp()}
 function playerMsg(){const a=G.phase==='play'||G.phase==='paused'?1:0;
-  return{k:'p',r:NET.round,a,lk:LOOK,rd:NET.ready?1:0,x:r3(P.x),z:r3(P.z),y:r3(camY),yaw:r3(G.yaw),p:r3(G.pitch),m:G.mode,c:G.crouchOn?1:0,s:r3(G.spdNow||0),l:r3(HS.raise),n:r3(G.noise||0),vx:r3(G.velX||0),vz:r3(G.velZ||0),sn:r3(G.sn||0),u:camY<G.level-.02?1:0,vd:Math.round(VO.db),pl:REC.on&&!REC.ghost?1:0}}
+  return{k:'p',q:(NET.pq=(NET.pq||0)+1),r:NET.round,a,lk:LOOK,rd:NET.ready?1:0,x:r3(P.x),z:r3(P.z),y:r3(camY),yaw:r3(G.yaw),p:r3(G.pitch),m:G.mode,c:G.crouchOn?1:0,s:r3(G.spdNow||0),l:r3(HS.raise),n:r3(G.noise||0),vx:r3(G.velX||0),vz:r3(G.velZ||0),sn:r3(G.sn||0),u:camY<G.level-.02?1:0,vd:Math.round(VO.db),pl:REC.on&&!REC.ghost?1:0}}
 function worldMsg(){const m=MON.ready?{v:MON.obj.visible?1:0,x:r3(MON.x),z:r3(MON.z),y:r3(MON.y||0),yaw:r3(MON.yaw),st:MON.state,sp:r3(MON.spd),af:r3(MON.af||0),rf:r3(MON.rf||0),sk:r3(MON.sitK||0),lk:r3(MON.look||0),gt:r3(MON.grabT||0)}:null;
   return{k:'w',t:r3(G.t),r:NET.round,m,a:{on:ANG.on?1:0,x:r3(ANG.x),z:r3(ANG.z),yaw:r3(ANG.yaw),st:ANG.state,red:r3(ANG.red),cT:r3(ANG.cT||0),sp:r3(ANG.spd||0),hd:r3(ANG.heard||0),hr:r3(ANG.hearR||0)}}}
 function netTick(dt){
   if(G.phase==='play')G.sn=surfaceNoise();
-  voUpdate(dt);parTick(dt);
+  voUpdate(dt);parTick(dt);netLoadTick();
   // the tide clock follows the host's
   if(!NET.host&&NET.wAt&&(G.phase==='play'||G.phase==='paused')&&!DEATH.on&&!GRAB.on){const tgt=NET.wT+(performance.now()-NET.wAt)/1000,e=tgt-G.t;if(Math.abs(e)>1.5)G.t=tgt;else G.t+=e*Math.min(1,dt*2)}
   NET.sT-=dt;if(NET.sT<=0){NET.sT=1/NETC.sendHz;netSend(playerMsg(),false)}
@@ -2175,6 +2178,11 @@ function netTick(dt){
   if(NET.host&&NET.live){NET.wTk-=dt;if(NET.wTk<=0){NET.wTk=1/NETC.worldHz;netSend(worldMsg(),false)}}
   NET.hT-=dt;if(NET.hT<=0){NET.hT=.4;netHud();parHud();const now=performance.now();for(const p of[...NET.peers.values()])if(NET.local&&now-p.seen>NETC.timeout*1000&&p.id!==NET.hostId)netGone(p.id)}
   netAudio(dt)}
+// the loading screen at the start of a dive: the world waits until every crewmate has built the cave and checked in (or 9 s pass)
+function netLoadTick(){const L=NET.loading;if(!L)return;const now=performance.now();let n=1,ok=1;
+  for(const p of NET.peers.values()){if(now-p.seen>NETC.timeout*1000)continue;n++;if(p.st&&p.st.r===NET.round&&p.st.a)ok++}
+  if(NET.host||NET.round)$('netLoadP').textContent='Lighting the lanterns… '+ok+' of '+n+' divers ready';
+  if((now>L.min&&ok>=n)||now>L.until){NET.loading=null;$('netLoad').hidden=true}}
 // the host keeps the cave alive while it is paused or dead
 function hostWorld(dt){G.t+=dt;const lv=G.t<G.grace?-.06:Math.min(CEIL+.3,-.06+(G.t-G.grace)*G.rate);G.level=lv;
   if(!ANG.spawned&&lv>=WAIST)spawnAngler();if(GRAB.on||DEATH.on)return;updateMonster(dt);updateAngler(dt)}
@@ -2237,7 +2245,7 @@ function netChestKey(){const C=CHEST;if(C.held){const [bx,bz]=boatPos();if(Math.
 // Each voice: lowpass (rock, water) -> gain (+ tremolo) -> HRTF panner (direction only: distance is done by hand) -> out,
 // plus sends into two shared spaces: the cave (a long stone echo) and the water (short, dull and close).
 // Out by the boat there's no echo at all: open air. Sound goes round the tunnels, not through rock.
-const VOX={range:15,ref:1.5,cell:6,maxBends:3,waterRange:8,airBleed:.05,selfEcho:.3};
+const VOX={range:15,ref:1.5,cell:6,maxBends:3,waterRange:8,airBleed:.05,selfEcho:.22};
 // range: furthest you can hear anyone (m, measured along the tunnels). ref: full volume inside this.
 // cell: metres of tunnel per maze cell when the voice has to go round. maxBends: more corners than this and it's gone.
 // waterRange: underwater-to-underwater range. airBleed: how much of an underwater voice reaches someone in the air.
@@ -2262,22 +2270,23 @@ function oFAt(x,z){if(!MOUTH)return 0;loc(x,z);if(LU>=30||Math.abs(LV)>=16)retur
 const SELF={src:null,track:null,g:null,wg:null,on:true};
 function selfEcho(inCave,lUnder){const t=micTrack();if(!AC||!t)return;
   if(SELF.track!==t){if(SELF.src)try{SELF.src.disconnect()}catch(e){}SELF.track=t;SELF.src=AC.createMediaStreamSource(new MediaStream([t]));
-    const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=220;const dl=AC.createDelay(.5);dl.delayTime.value=.07;
-    if(!SELF.g){SELF.g=AC.createGain();SELF.wg=AC.createGain();SELF.g.gain.value=SELF.wg.gain.value=0;SELF.g.connect(netVerb());SELF.wg.connect(netWVerb())}
+    const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=220;const dl=AC.createDelay(.5);dl.delayTime.value=.035;
+    if(!SELF.g){SELF.g=AC.createGain();SELF.wg=AC.createGain();SELF.g.gain.value=SELF.wg.gain.value=0;const cv=AC.createConvolver();cv.buffer=irBuf(.75,5.5,.3,.006);const hp2=AC.createBiquadFilter();hp2.type='highpass';hp2.frequency.value=300;const lp2=AC.createBiquadFilter();lp2.type='lowpass';lp2.frequency.value=3200;SELF.g.connect(cv);cv.connect(hp2).connect(lp2).connect(AC.destination);SELF.wg.connect(netWVerb())}
     SELF.src.connect(hp).connect(dl);dl.connect(SELF.g);dl.connect(SELF.wg)}
   const on=SELF.on&&inCave&&G.phase==='play'&&!NET.muted&&!DEATH.on,now=AC.currentTime;
-  SELF.g.gain.setTargetAtTime(on&&!lUnder?VOX.selfEcho*(1-G.oF):0,now,.15);SELF.wg.gain.setTargetAtTime(on&&lUnder?VOX.selfEcho*1.3:0,now,.15)}
+  SELF.g.gain.setTargetAtTime(on&&!lUnder?VOX.selfEcho*(1-G.oF):0,now,.15);SELF.wg.gain.setTargetAtTime(on&&lUnder?VOX.selfEcho*.8:0,now,.15)}
 function netAudio(dt){if(!AC)return;const L=AC.listener,cp=camera.position;camera.getWorldDirection(_nv);
   if(L.positionX){L.positionX.value=cp.x;L.positionY.value=cp.y;L.positionZ.value=cp.z;L.forwardX.value=_nv.x;L.forwardY.value=_nv.y;L.forwardZ.value=_nv.z;L.upX.value=0;L.upY.value=1;L.upZ.value=0}
   else{L.setPosition(cp.x,cp.y,cp.z);L.setOrientation(_nv.x,_nv.y,_nv.z,0,1,0)}
   const now=AC.currentTime,inCave=(G.phase==='play'||G.phase==='paused')&&M,lUnder=camY<G.level-.02&&G.phase==='play',myCell=M?cellOf(P.x,P.z):-1;
   selfEcho(inCave,lUnder);
   for(const p of NET.peers.values()){const c=p.ch;if(!c)continue;const s=p.st;let f=16000,gain=1,send=0,ws=0,lf=0,lt=0;
-    if(inCave&&!(s&&s.r===NET.round&&s.a))gain=0;   // the lost (and anyone not in this dive) can't be heard in the cave: only through the parrot
+    if(inCave&&s&&s.r<NET.round&&NET.loading)setPos(c.pan,camera.position.x,camera.position.y,camera.position.z+.01);   // still loading in: plain voice
+    else if(inCave&&!(s&&s.r===NET.round&&s.a))gain=0;   // the lost (and anyone not in this dive) can't be heard in the cave: only through the parrot
     else if(inCave){setPos(c.pan,p.x,p.y,p.z);const d=Math.hypot(p.x-P.x,p.z-P.z);
       c.occT-=dt;if(c.occT<=0){c.occT=.2;c.los=d<VOX.range&&clearPath(P.x,P.z,p.x,p.z,.05);
         // how many cells of tunnel the voice has to travel round: each corner dims and dulls it, and the long way round counts as distance
-        const pc=cellOf(p.x,p.z);if(myCell>=0&&pc>=0){if(_bfsN.c!==myCell){_bfsN.c=myCell;_bfsN.D=bfsFrom(M,myCell)}c.cells=_bfsN.D[pc]>=0?_bfsN.D[pc]:9}else c.cells=c.los?0:2}
+        const pc=cellOf(p.x,p.z);if(myCell>=0&&pc>=0){if(_bfsN.c!==myCell||_bfsN.m!==M){_bfsN.c=myCell;_bfsN.m=M;_bfsN.D=bfsFrom(M,myCell)}c.cells=_bfsN.D[pc]>=0?_bfsN.D[pc]:9}else c.cells=c.los?0:2}
       const bends=c.los?0:Math.max(1,c.cells),de=c.los?d:Math.max(d,bends*VOX.cell*.85);
       gain=(de<=VOX.ref?1:Math.pow(VOX.ref/de,1.1))*clamp((VOX.range-de)/(VOX.range*.3),0,1);
       if(bends){f=clamp(1300/Math.pow(bends,1.4),220,1300);gain*=bends>VOX.maxBends?0:.55*Math.pow(.45,bends-1)}
