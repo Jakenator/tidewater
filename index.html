@@ -247,6 +247,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
     <p style="color:var(--dim)">Hold left click to lift your lantern. Hold right click to ready the stone: a ring shows where it will touch. Keep holding and press left click to scratch. Push the stone to the edge of the screen to turn. Crouch (C, or hold Ctrl) to reach the floor. Your stone wears down as you use it, and smaller stones scratch thinner lines. Find the captain's chest in the shaft of light and carry it back to the rowboat. E picks it up and puts it down. It's heavy: you move and swim slower, swimming tires you fast, and the Lamplighter can hear you from further away. Once the water is past your waist, the Lamplighter sits down where he is and waits: don't come within arm's reach. Something else comes in with the tide. It can't see, but it hears anything that breaks the surface. Wading and swimming on top draw it, and swimming underwater doesn't.</p>
     <p id="lockNote" hidden style="color:var(--hot2)">Your mouse wasn't captured that time. Wait a moment and click Back to the cave again. If it keeps slipping, you can play without capturing it.</p>
     <div id="pVol" hidden><p class="sect">Crew voices</p><ul id="pVolL" class="volL"></ul></div>
+    <label class="chk" id="echoRow" hidden><input type="checkbox" id="echoChk" checked> Hear the cave echo your own voice (best with headphones)</label>
     <div class="row"><button class="go" id="resume">Back to the cave</button><button class="small" id="quit">Leave to menu</button><button class="small" id="noLockBtn">Play without capturing the mouse</button></div>
   </div>
 </div>
@@ -1975,7 +1976,7 @@ function render(dt){
   if(water){water.position.y=G.level;texWater.offset.set(T*.02,T*.013)}
   if(beam)beam.material.opacity=.13+Math.sin(T*.9)*.03;
   if(dust){const a=dust.geometry.attributes.position;for(let i=0;i<a.count;i++){let yy=a.getY(i)-.004;if(yy<0)yy=CEIL;a.setY(i,yy)}a.needsUpdate=true}
-  let oF=0;if(MOUTH){loc(camera.position.x,camera.position.z);if(LU<30&&Math.abs(LV)<16){const dIn=LU>-1?-LU:-LU+(Math.max(-LU,oDistAt(camera.position.x,camera.position.z))+LU)*clamp((-1-LU)/2,0,1),t=clamp((9-dIn)/8,0,1);oF=t*t*(3-2*t)}}
+  let oF=oFAt(camera.position.x,camera.position.z);
   G.oF=oF;const far=oF>.003?700:32;if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix()}
   skyG.visible=oF>.003;skyG.position.copy(camera.position);skyMat.uniforms.vis.value=.25+.75*oF;gladeMat.uniforms.vis.value=oF;
   fogDry.density=.13+(.0065-.13)*oF;fogDry.color.setRGB(.012+(.075-.012)*oF,.012+(.105-.012)*oF,.012+(.175-.012)*oF);scene.background.copy(fogDry.color);
@@ -2043,7 +2044,7 @@ addEventListener('resize',resize);
 // applies the host's snapshots. Each player sends their own position. Voices are placed in 3D at each diver's head,
 // muffled through rock, washed in cave reverb, and gurgled when the speaker is underwater.
 // ?net=local swaps LiveKit for a BroadcastChannel between tabs of one browser (testing; add &tone=1 for test tones).
-const NETC={sendHz:15,worldHz:12,voiceMax:45,timeout:8};   // how far the monsters hear your voice: VOC, below
+const NETC={sendHz:15,worldHz:12,timeout:8};   // how far the monsters hear your voice: VOC, below
 const _enc=new TextEncoder(),_dec=new TextDecoder(),_nq=new URLSearchParams(location.search);
 NET.local=_nq.get('net')==='local';NET.tone=_nq.get('tone')==='1';
 NET.none={id:'',name:'',st:{x:-1e4,z:-1e4,y:EYE,n:0,sn:0,c:0,vx:0,vz:0,l:0,m:'stand',s:0,yaw:0,p:0}};
@@ -2161,7 +2162,7 @@ function netOnEnd(won){if(!NET.on)return;
 function netKilled(kind){if(G.phase==='paused'){G.phase='play';$('pause').hidden=true}if(G.phase!=='play'||GRAB.on||DEATH.on)return;
   if(kind==='grab')startGrab();else if(kind==='drown')startDrown();else startChomp()}
 function playerMsg(){const a=G.phase==='play'||G.phase==='paused'?1:0;
-  return{k:'p',r:NET.round,a,lk:LOOK,rd:NET.ready?1:0,x:r3(P.x),z:r3(P.z),y:r3(camY),yaw:r3(G.yaw),p:r3(G.pitch),m:G.mode,c:G.crouchOn?1:0,s:r3(G.spdNow||0),l:r3(HS.raise),n:r3(G.noise||0),vx:r3(G.velX||0),vz:r3(G.velZ||0),sn:r3(G.sn||0),u:camY<G.level-.02?1:0,pl:REC.on&&!REC.ghost?1:0}}
+  return{k:'p',r:NET.round,a,lk:LOOK,rd:NET.ready?1:0,x:r3(P.x),z:r3(P.z),y:r3(camY),yaw:r3(G.yaw),p:r3(G.pitch),m:G.mode,c:G.crouchOn?1:0,s:r3(G.spdNow||0),l:r3(HS.raise),n:r3(G.noise||0),vx:r3(G.velX||0),vz:r3(G.velZ||0),sn:r3(G.sn||0),u:camY<G.level-.02?1:0,vd:Math.round(VO.db),pl:REC.on&&!REC.ghost?1:0}}
 function worldMsg(){const m=MON.ready?{v:MON.obj.visible?1:0,x:r3(MON.x),z:r3(MON.z),y:r3(MON.y||0),yaw:r3(MON.yaw),st:MON.state,sp:r3(MON.spd),af:r3(MON.af||0),rf:r3(MON.rf||0),sk:r3(MON.sitK||0),lk:r3(MON.look||0),gt:r3(MON.grabT||0)}:null;
   return{k:'w',t:r3(G.t),r:NET.round,m,a:{on:ANG.on?1:0,x:r3(ANG.x),z:r3(ANG.z),yaw:r3(ANG.yaw),st:ANG.state,red:r3(ANG.red),cT:r3(ANG.cT||0),sp:r3(ANG.spd||0),hd:r3(ANG.heard||0),hr:r3(ANG.hearR||0)}}}
 function netTick(dt){
@@ -2233,36 +2234,63 @@ function netChestKey(){const C=CHEST;if(C.held){const [bx,bz]=boatPos();if(Math.
   if(chestNear())netChestReq({k:'pick'})}
 
 // ---------- proximity voice ----------
-// each voice: lowpass (rock, water) -> gain (+ tremolo) -> HRTF panner at their head -> out, plus a send into one shared cave reverb
-let _verb=null;
-function netVerb(){if(_verb)return _verb;const sr=AC.sampleRate,len=Math.floor(sr*2.6),b=AC.createBuffer(2,len,sr);
-  for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let l=0;for(let i=0;i<len;i++){const t=i/sr;l+=(Math.random()*2-1-l)*.35;d[i]=l*Math.pow(1-i/len,2.2)*Math.exp(-t*1.4)*(t<.012?t/.012:1)}}
-  const cv=AC.createConvolver();cv.buffer=b;const out=AC.createGain();out.gain.value=.9;const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=180;cv.connect(hp).connect(out).connect(AC.destination);_verb=cv;return cv}
+// Each voice: lowpass (rock, water) -> gain (+ tremolo) -> HRTF panner (direction only: distance is done by hand) -> out,
+// plus sends into two shared spaces: the cave (a long stone echo) and the water (short, dull and close).
+// Out by the boat there's no echo at all: open air. Sound goes round the tunnels, not through rock.
+const VOX={range:15,ref:1.5,cell:6,maxBends:3,waterRange:8,airBleed:.05,selfEcho:.3};
+// range: furthest you can hear anyone (m, measured along the tunnels). ref: full volume inside this.
+// cell: metres of tunnel per maze cell when the voice has to go round. maxBends: more corners than this and it's gone.
+// waterRange: underwater-to-underwater range. airBleed: how much of an underwater voice reaches someone in the air.
+// selfEcho: how loud the cave's echo of your own voice is.
+let _verb=null,_wverb=null;
+function irBuf(sec,decay,smooth,fadeIn){const sr=AC.sampleRate,len=Math.floor(sr*sec),b=AC.createBuffer(2,len,sr);
+  for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let l=0;for(let i=0;i<len;i++){const t=i/sr;l+=(Math.random()*2-1-l)*smooth;d[i]=l*Math.pow(1-i/len,2.2)*Math.exp(-t*decay)*(t<fadeIn?t/fadeIn:1)}}return b}
+// the cave: long stone reverb
+function netVerb(){if(_verb)return _verb;const cv=AC.createConvolver();cv.buffer=irBuf(2.6,1.4,.35,.012);const out=AC.createGain();out.gain.value=.9;const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=180;cv.connect(hp).connect(out).connect(AC.destination);_verb=cv;return cv}
+// the water: short, dense, muffled
+function netWVerb(){if(_wverb)return _wverb;const cv=AC.createConvolver();cv.buffer=irBuf(.8,4.5,.12,.004);const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=650;lp.Q.value=2;const out=AC.createGain();out.gain.value=1.1;cv.connect(lp).connect(out).connect(AC.destination);_wverb=cv;return cv}
 function netChain(p){if(p.ch)return p.ch.nodes;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=16000;lp.Q.value=.8;
-  const g=AC.createGain(),pan=AC.createPanner();pan.panningModel='HRTF';pan.distanceModel='inverse';pan.refDistance=1.6;pan.maxDistance=80;pan.rolloffFactor=1.15;
-  const send=AC.createGain();send.gain.value=0;pan.connect(send);send.connect(netVerb());
+  const g=AC.createGain(),pan=AC.createPanner();pan.panningModel='HRTF';pan.distanceModel='linear';pan.rolloffFactor=0;pan.maxDistance=1e4;
+  const send=AC.createGain(),wsend=AC.createGain();send.gain.value=wsend.gain.value=0;pan.connect(send);send.connect(netVerb());pan.connect(wsend);wsend.connect(netWVerb());
   const lfo=AC.createOscillator();lfo.frequency.value=5.5;const lf=AC.createGain(),lt=AC.createGain();lf.gain.value=lt.gain.value=0;lfo.connect(lf);lf.connect(lp.frequency);lfo.connect(lt);lt.connect(g.gain);lfo.start();
-  p.ch={lp,g,pan,send,lf,lt,lfo,nodes:[lp,g,pan],occT:0,los:true,cells:0};return p.ch.nodes}
+  p.ch={lp,g,pan,send,wsend,lf,lt,lfo,nodes:[lp,g,pan],occT:0,los:true,cells:0};return p.ch.nodes}
 const _nv=new THREE.Vector3(),_bfsN={};
 function setPos(n,x,y,z){if(n.positionX){n.positionX.value=x;n.positionY.value=y;n.positionZ.value=z}else n.setPosition(x,y,z)}
+// how far out of the cave a spot is: 0 inside, 1 out by the boat
+function oFAt(x,z){if(!MOUTH)return 0;loc(x,z);if(LU>=30||Math.abs(LV)>=16)return 0;const dIn=LU>-1?-LU:-LU+(Math.max(-LU,oDistAt(x,z))+LU)*clamp((-1-LU)/2,0,1),t=clamp((9-dIn)/8,0,1);return t*t*(3-2*t)}
+// your own voice: you hear the space answer you back (the echo only, never your dry voice)
+const SELF={src:null,track:null,g:null,wg:null,on:true};
+function selfEcho(inCave,lUnder){const t=micTrack();if(!AC||!t)return;
+  if(SELF.track!==t){if(SELF.src)try{SELF.src.disconnect()}catch(e){}SELF.track=t;SELF.src=AC.createMediaStreamSource(new MediaStream([t]));
+    const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=220;const dl=AC.createDelay(.5);dl.delayTime.value=.07;
+    if(!SELF.g){SELF.g=AC.createGain();SELF.wg=AC.createGain();SELF.g.gain.value=SELF.wg.gain.value=0;SELF.g.connect(netVerb());SELF.wg.connect(netWVerb())}
+    SELF.src.connect(hp).connect(dl);dl.connect(SELF.g);dl.connect(SELF.wg)}
+  const on=SELF.on&&inCave&&G.phase==='play'&&!NET.muted&&!DEATH.on,now=AC.currentTime;
+  SELF.g.gain.setTargetAtTime(on&&!lUnder?VOX.selfEcho*(1-G.oF):0,now,.15);SELF.wg.gain.setTargetAtTime(on&&lUnder?VOX.selfEcho*1.3:0,now,.15)}
 function netAudio(dt){if(!AC)return;const L=AC.listener,cp=camera.position;camera.getWorldDirection(_nv);
   if(L.positionX){L.positionX.value=cp.x;L.positionY.value=cp.y;L.positionZ.value=cp.z;L.forwardX.value=_nv.x;L.forwardY.value=_nv.y;L.forwardZ.value=_nv.z;L.upX.value=0;L.upY.value=1;L.upZ.value=0}
   else{L.setPosition(cp.x,cp.y,cp.z);L.setOrientation(_nv.x,_nv.y,_nv.z,0,1,0)}
   const now=AC.currentTime,inCave=(G.phase==='play'||G.phase==='paused')&&M,lUnder=camY<G.level-.02&&G.phase==='play',myCell=M?cellOf(P.x,P.z):-1;
-  for(const p of NET.peers.values()){const c=p.ch;if(!c)continue;const s=p.st;let f=16000,gain=1,send=0,lf=0,lt=0;
+  selfEcho(inCave,lUnder);
+  for(const p of NET.peers.values()){const c=p.ch;if(!c)continue;const s=p.st;let f=16000,gain=1,send=0,ws=0,lf=0,lt=0;
     if(inCave&&!(s&&s.r===NET.round&&s.a))gain=0;   // the lost (and anyone not in this dive) can't be heard in the cave: only through the parrot
     else if(inCave){setPos(c.pan,p.x,p.y,p.z);const d=Math.hypot(p.x-P.x,p.z-P.z);
-      c.occT-=dt;if(c.occT<=0){c.occT=.25;c.los=d<NETC.voiceMax&&clearPath(P.x,P.z,p.x,p.z,.05);
-        // how many cells of rock-bend lie between you: the cave carries a voice round corners, dimmer and duller with each one
-        const pc=cellOf(p.x,p.z);if(myCell>=0&&pc>=0){if(_bfsN.c!==myCell){_bfsN.c=myCell;_bfsN.D=bfsFrom(M,myCell)}c.cells=_bfsN.D[pc]>=0?_bfsN.D[pc]:9}else c.cells=c.los?0:3}
-      send=G.oF>.5?.04:.14+.26*clamp(d/14,0,1);
-      if(!c.los){const n=Math.max(1,c.cells);f=clamp(1700-280*(n-1),300,1700);gain=clamp(1-.13*n,.22,.85);send*=1.35}
-      if(s.u){f=Math.min(f,430);gain*=.7;lf=260;lt=.3*gain}           // they're underwater: a drowned gurgle
-      if(lUnder){f=Math.min(f,620);send*=.5;gain*=.8}               // you're underwater: everything through the water
-      if(d>NETC.voiceMax)gain=0}
+      c.occT-=dt;if(c.occT<=0){c.occT=.2;c.los=d<VOX.range&&clearPath(P.x,P.z,p.x,p.z,.05);
+        // how many cells of tunnel the voice has to travel round: each corner dims and dulls it, and the long way round counts as distance
+        const pc=cellOf(p.x,p.z);if(myCell>=0&&pc>=0){if(_bfsN.c!==myCell){_bfsN.c=myCell;_bfsN.D=bfsFrom(M,myCell)}c.cells=_bfsN.D[pc]>=0?_bfsN.D[pc]:9}else c.cells=c.los?0:2}
+      const bends=c.los?0:Math.max(1,c.cells),de=c.los?d:Math.max(d,bends*VOX.cell*.85);
+      gain=(de<=VOX.ref?1:Math.pow(VOX.ref/de,1.1))*clamp((VOX.range-de)/(VOX.range*.3),0,1);
+      if(bends){f=clamp(1300/Math.pow(bends,1.4),220,1300);gain*=bends>VOX.maxBends?0:.55*Math.pow(.45,bends-1)}
+      const out=(G.oF+oFAt(p.x,p.z))/2;
+      if(s.u&&lUnder){                                              // both under: you hear each other through the water, close up, muffled
+        f=Math.min(f,520);gain*=clamp((VOX.waterRange-de)/3,0,1)*.9;ws=.55;lf=180;lt=.22*gain}
+      else if(s.u){f=Math.min(f,300);gain*=VOX.airBleed;ws=.05}        // they're under, you're not: a faint burble at most
+      else if(lUnder){f=Math.min(f,550);gain*=.3;ws=.3}               // you're under, they're not: dull, through the surface
+      else{send=(.16+.3*clamp(de/12,0,1))*(bends?1.4:1)*(1-out);       // the cave answers back; outside it doesn't
+        if(out>.2)f=Math.min(f,16000-7000*out*clamp(d/12,0,1))}         // open air: far voices lose a little top, nothing more
+      gain=Math.max(0,gain)}
     else setPos(c.pan,camera.position.x,camera.position.y,camera.position.z+.01);   // lobby / end screen: plain voice
-    gain*=pVol(p);c.lp.frequency.setTargetAtTime(f,now,.08);c.g.gain.setTargetAtTime(gain,now,.08);c.send.gain.setTargetAtTime(send,now,.12);c.lf.gain.setTargetAtTime(lf,now,.1);c.lt.gain.setTargetAtTime(lt,now,.1)}}
-
+    gain*=pVol(p);c.dbg=[gain,f,send,ws];c.lp.frequency.setTargetAtTime(f,now,.08);c.g.gain.setTargetAtTime(gain,now,.08);c.send.gain.setTargetAtTime(send*Math.min(1,gain*2+.0),now,.12);c.wsend.gain.setTargetAtTime(ws*Math.min(1,gain*3),now,.12);c.lf.gain.setTargetAtTime(lf,now,.1);c.lt.gain.setTargetAtTime(lt,now,.1)}}
 // ---------- your voice: how loud you are, how far the monsters hear it, the HUD meter ----------
 // talkDb: below this you're silent. loudDb: at or over it you're shouting (the tick on the meter).
 // talkR / loudR: how far the Lamplighter hears you (m); the angler hears the same when your head is above water.
@@ -2297,7 +2325,7 @@ function volInput(id){const r=document.createElement('input');r.type='range';r.m
   const p=()=>NET.peers.get(id);r.value=Math.round(pVol(p())*100);r.setAttribute('aria-label','Voice volume of '+(p()||{}).name);r.title='Their voice volume';
   r.addEventListener('input',()=>{const q=p();if(!q)return;NET.vol[q.name]=r.value/100;saveNet({vol:NET.vol});document.querySelectorAll('input.vol[data-id="'+id+'"]').forEach(o=>{if(o!==r)o.value=r.value})});
   r.dataset.id=id;return r}
-function volPanel(){const box=$('pVol'),ul=$('pVolL');box.hidden=!NET.on||!NET.peers.size;if(box.hidden)return;ul.textContent='';
+function volPanel(){$('echoRow').hidden=!NET.on;$('echoChk').checked=SELF.on;const box=$('pVol'),ul=$('pVolL');box.hidden=!NET.on||!NET.peers.size;if(box.hidden)return;ul.textContent='';
   for(const p of NET.peers.values()){const li=document.createElement('li'),nm=document.createElement('span');nm.textContent=p.name;li.append(nm,volInput(p.id));ul.append(li)}}
 
 // ---------- the parrot ----------
@@ -2308,7 +2336,7 @@ const PARC={near:3,speed:9.5,flyY:2.4,maxRec:10,rate:1.5,speakR:4,sr:12000,chunk
 // near: closer than this (m) is "right next to you", so it refuses. speed: m/s (a run is 5.2). rate: playback speed, which is the pitch-up.
 // speakR: how far the monsters hear the parrot talking on your shoulder (m). sr: recording sample rate. maxRec: seconds.
 function makeParrot(){const mat=c=>new THREE.MeshPhongMaterial({color:c,shininess:12,flatShading:true});
-  const C={red:mat(0xc8261e),yel:mat(0xe8b530),blu:mat(0x2a5bb8),face:mat(0xeee6d6),beak:mat(0xd9cfb8),dark:mat(0x221c18),eye:mat(0x0c0a09),foot:mat(0x5a4a40)};
+  const C={red:mat(0xc8261e),yel:mat(0xe8b530),blu:mat(0x2a5bb8),face:mat(0xeee6d6),beak:mat(0xd9cfb8),dark:mat(0x221c18),eye:mat(0x0c0a09),foot:mat(0x5a4a40),rim:mat(0xf08a5c)};
   const Bx=(w,h,d,m,x,y,z,p,rx,ry,rz)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.rotation.set(rx||0,ry||0,rz||0);p.add(o);return o};
   const J=(p,x,y,z)=>{const o=new THREE.Object3D();o.position.set(x,y,z);p.add(o);return o};
   const root=new THREE.Object3D();root.rotation.order='YXZ';const body=J(root,0,.02,0);body.rotation.x=-.25;
@@ -2318,10 +2346,11 @@ function makeParrot(){const mat=c=>new THREE.MeshPhongMaterial({color:c,shinines
   const neck=J(body,0,.155,.012),nk=Bx(.05,1,.05,C.red,0,.5,0,neck);
   const head=new THREE.Object3D();root.add(head);
   Bx(.07,.07,.08,C.red,0,0,0,head);for(const s of[1,-1]){Bx(.008,.04,.045,C.face,.036*s,-.002,.012,head);Bx(.01,.014,.014,C.eye,.041*s,.006,.016,head)}
+  const ears=[];for(const s of[1,-1]){const e=new THREE.Object3D();e.position.set(.0355*s,-.004,-.022);head.add(e);Bx(.005,.028,.028,C.rim,0,0,0,e);Bx(.006,.018,.018,C.red,.0005*s,0,0,e);const hole=Bx(.007,.011,.011,C.eye,.0012*s,0,0,e);ears.push({e,hole,s})}
   const up=new THREE.Mesh(new THREE.CylinderGeometry(0,.024,.055,4),C.beak);up.rotation.set(Math.PI/2+.45,Math.PI/4,0);up.position.set(0,-.004,.058);head.add(up);
   const jaw=J(head,0,-.018,.03);Bx(.03,.018,.035,C.dark,0,-.008,.016,jaw);
   root.scale.setScalar(1.3);root.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
-  return{root,body,tail,wings,neck,nk,head,jaw,k:0,kv:0,len:.05}}
+  return{root,body,tail,wings,neck,nk,head,jaw,ears,k:0,kv:0,len:.05,ev:0}}
 const PAR={o:makeParrot(),st:'off',h:null,to:null,clip:null,pos:new THREE.Vector3(),vel:new THREE.Vector3(),yaw:0,roll:0,pitch:0,fT:0,shake:0,tilt:0,tiltT:1,q:[],cur:null,flow:null,flowKey:-1,gone:0};
 scene.add(PAR.o.root);PAR.o.root.visible=false;
 const CLIPS=new Map(),REC={on:false,ghost:false,t:0,n:0,out:null};let _clipN=0;
@@ -2387,7 +2416,7 @@ function parPlay(c,ghost){if(!AC)return;const s=AC.createBufferSource();s.buffer
   const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=260;const pk=AC.createBiquadFilter();pk.type='peaking';pk.frequency.value=2600;pk.gain.value=5;pk.Q.value=1.2;
   const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=16000;const g=AC.createGain(),an=AC.createAnalyser();an.fftSize=256;
   const pan=AC.createPanner();pan.panningModel='HRTF';pan.distanceModel='inverse';pan.refDistance=1.2;pan.maxDistance=80;pan.rolloffFactor=1.1;
-  const peer=NET.peers.get(c.from);g.gain.value=1.4*(peer?pVol(peer):1);const send=AC.createGain();send.gain.value=ghost?.5:.15;
+  const peer=NET.peers.get(c.from);g.gain.value=1.4*(peer?pVol(peer):1);const send=AC.createGain();send.gain.value=(ghost?.5:.15)*(1-oFAt(PAR.pos.x,PAR.pos.z));
   s.connect(hp).connect(pk).connect(lp).connect(g).connect(an).connect(pan).connect(AC.destination);pan.connect(send);send.connect(netVerb());
   setPos(pan,PAR.pos.x,PAR.pos.y,PAR.pos.z);PAR.cur={s,pan,lp,an,buf:new Uint8Array(an.fftSize),occT:0,ghost};
   s.onended=()=>{if(PAR.cur&&PAR.cur.s===s){PAR.cur=null;if(PAR.st==='speak')PAR.st=PAR.h?'perch':'idle';parNext()}};s.start();
@@ -2463,6 +2492,9 @@ function parRender(dt){const o=PAR.o,show=NET.on&&NET.round>0&&PAR.st!=='off'&&(
   if(PAR.shake>0){PAR.shake-=dt;hy=Math.sin(PAR.shake*26)*.7*Math.min(1,PAR.shake*2);hz=0}
   if(talk){PAR.cur.an.getByteTimeDomainData(PAR.cur.buf);let a=0;for(const b of PAR.cur.buf)a=Math.max(a,Math.abs(b-128));const op=clamp(a/60,0,1);o.jaw.rotation.x=op*.65;hx=-op*.25+Math.sin(T*14)*.05;hy*=.3}
   else o.jaw.rotation.x+=(0-o.jaw.rotation.x)*Math.min(1,dt*12);
+  // the ear takes your words in: it swells and shivers with your voice while it listens
+  {const db=!listen?-90:PAR.h===NET.id?VO.db:(NET.peers.get(PAR.h)?.st?.vd??-90),a=clamp((db+55)/40,0,1)*Math.min(1,k);o.ev+=(a-o.ev)*Math.min(1,dt*(a>o.ev?30:8));
+    for(const E of o.ears){const v=o.ev,j=Math.sin(T*70+E.s)*.35*v;E.e.scale.set(1,1+v*.35+j*.25,1+v*.35-j*.25);E.hole.scale.set(1,1+v*.8+j*.5,1+v*.8-j*.5);E.e.position.x=.0355*E.s+(v*.004+Math.sin(T*90)*.0015*v)*E.s}}
   o.head.quaternion.setFromEuler(new THREE.Euler(hx,hy,hz,'YXZ'));
   if(k>.05&&mouth&&!fpMe){o.head.getWorldPosition(_pb);const toM=mouth.clone().sub(_pb).normalize(),side=new THREE.Vector3().crossVectors(_pU,toM).normalize();
     _pm.lookAt(_pb,_pb.clone().add(side),_pU);_pq2.setFromRotationMatrix(_pm);_pq2.multiply(new THREE.Quaternion().setFromAxisAngle(_pU,Math.PI));
@@ -2535,7 +2567,7 @@ function crewSw(){const box=$('cSw');if(!box.children.length)LOOKS.forEach((L,i)
     b.addEventListener('click',()=>{LOOK=i;saveNet({look:i});VP.look(i);ME.look(i);crewSw()});box.append(b)});
   [...box.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===LOOK)));$('cLookName').textContent='· '+LOOKS[LOOK].n}
 {let s={};try{s=JSON.parse(localStorage.getItem('tidewater-net')||'{}')||{}}catch(e){}
-  NET.vol=s.vol||{};document.querySelectorAll('.nameIn').forEach(el=>el.value=s.name||'');$('jCode').value=_nq.get('crew')||'';if(_nq.get('crew'))setTimeout(()=>showScr('sJoin'),0)}
+  NET.vol=s.vol||{};SELF.on=s.echo!==false;$('echoChk').addEventListener('change',e=>{SELF.on=e.target.checked;saveNet({echo:SELF.on})});document.querySelectorAll('.nameIn').forEach(el=>el.value=s.name||'');$('jCode').value=_nq.get('crew')||'';if(_nq.get('crew'))setTimeout(()=>showScr('sJoin'),0)}
 
 window.claude?.hot?.snapshot?.(()=>(G.phase==='play'||G.phase==='paused')?{phase:'play',cfg:G.cfg,t:G.t,p:[P.x,P.z,camY,G.yaw,G.pitch],str:G.str,br:G.br,ex:G.exhausted,fl:G.flags,st:SCR.stone}:{phase:'menu',cfg:G.cfg});
 
