@@ -83,6 +83,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
 .stats div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #2a2722;padding:3px 0}
 .stats b{font-weight:400;color:var(--hot2);white-space:nowrap}
 .sect{color:var(--ink);margin:10px 0 6px}
+.dev{display:flex;align-items:center;gap:10px;font-size:20px;color:var(--dim);margin:4px 0}.dev select{flex:1;min-width:0;max-width:420px;background:#111;color:var(--ink);border:1px solid #3a352d;font:inherit;font-size:18px;padding:2px 4px}.dn{font-size:16px;color:var(--dim);margin:4px 0 0}
 .thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:6px}
 .thumbs button{background:none;border:1px solid var(--line);padding:5px;cursor:pointer;text-align:left;font-size:17px;color:var(--dim);line-height:1.1}
 .thumbs button:hover{border-color:var(--hot2)}
@@ -263,7 +264,9 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
     <p style="color:var(--dim)">Hold left click to lift your lantern. Hold right click to ready the stone: a ring shows where it will touch. Keep holding and press left click to scratch. Push the stone to the edge of the screen to turn. Crouch (C, or hold Ctrl) to reach the floor. Your stone wears down as you use it, and smaller stones scratch thinner lines. Find the captain's chest in the shaft of light and carry it back to the rowboat. E picks it up and puts it down. It's heavy: you move and swim slower, swimming tires you fast, and the Lamplighter can hear you from further away. Once the water is past your waist, the Lamplighter sits down where he is and waits: don't come within arm's reach. Something else comes in with the tide. It can't see, but it hears anything that breaks the surface. Wading and swimming on top draw it, and swimming underwater doesn't.</p>
     <p id="lockNote" hidden style="color:var(--hot2)">Your mouse wasn't captured that time. Wait a moment and click Back to the cave again. If it keeps slipping, you can play without capturing it.</p>
     <div id="pVol" hidden><p class="sect">Crew voices</p><ul id="pVolL" class="volL"></ul></div>
-    <label class="chk" id="echoRow" hidden><input type="checkbox" id="echoChk" checked> Hear the cave echo your own voice (best with headphones)</label>
+    <label class="chk" id="echoRow" hidden><input type="checkbox" id="echoChk"> I'm wearing headphones: let the cave echo my own voice</label>
+    <div id="devRow" hidden><p class="sect">Sound devices</p><label class="dev">Microphone <select id="devMic"></select></label><label class="dev" id="devSpkL">Speakers <select id="devSpk"></select></label>
+      <p class="note dn">Bluetooth headphones drop to flat, tinny sound while their own mic is in use. Pick your computer's mic here to keep them in stereo.</p></div>
     <div class="row"><button class="go" id="resume">Back to the cave</button><button class="small" id="quit">Leave to menu</button><button class="small" id="noLockBtn">Play without capturing the mouse</button></div>
   </div>
 </div>
@@ -2075,7 +2078,7 @@ addEventListener('resize',resize);
 // applies the host's snapshots. Each player sends their own position. Voices are placed in 3D at each diver's head,
 // muffled through rock, washed in cave reverb, and gurgled when the speaker is underwater.
 // ?net=local swaps LiveKit for a BroadcastChannel between tabs of one browser (testing; add &tone=1 for test tones).
-const NETC={sendHz:15,worldHz:12,timeout:8};   // how far the monsters hear your voice: VOC, below
+const NETC={sendHz:15,worldHz:12,timeout:8};   // crew size limit: MAX_CREW in api/token.js. How far the monsters hear your voice: VOC, below
 const _enc=new TextEncoder(),_dec=new TextDecoder(),_nq=new URLSearchParams(location.search);
 NET.local=_nq.get('net')==='local';NET.tone=_nq.get('tone')==='1';
 NET.none={id:'',name:'',st:{x:-1e4,z:-1e4,y:EYE,n:0,sn:0,c:0,vx:0,vz:0,l:0,m:'stand',s:0,yaw:0,p:0}};
@@ -2086,6 +2089,29 @@ function netUI(){const cl=NET.on&&!NET.host;$('again').hidden=$('fresh').hidden=
 function netSend(o,reliable,to){if(!NET.on&&o.k!=='hello')return;const data=JSON.stringify(o);
   if(NET.bc){NET.bc.postMessage({from:NET.id,name:NET.name,to:to||null,data});return}
   if(NET.room)NET.room.localParticipant.publishData(_enc.encode(data),{reliable:!!reliable,topic:'tw',destinationIdentities:to}).catch(()=>{})}
+// ---------- voice set-up: who you are, how your mic is captured, how your voice is sent ----------
+// One id per browser tab (it survives a reload): rejoining after a reload replaces your old self in the crew instead of leaving a ghost.
+function netPid(){let v='';try{v=sessionStorage.getItem('tidewater-pid')||''}catch(e){}
+  if(!/^[a-z0-9]{10}$/.test(v)){v=Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>'abcdefghijklmnopqrstuvwxyz0123456789'[b%36]).join('');try{sessionStorage.setItem('tidewater-pid',v)}catch(e){}}return v}
+// Echo cancellation: in Chrome, plain 'true' already takes everything the browser plays out of the mic (Web Audio included, so the
+// cave echo, the monsters and the crew's voices). Firefox and Safari only cancel the other callers' voices, so on speakers some of our
+// sound can leak back: that's why your own echo is off until you say you're wearing headphones.
+function netRoomOpts(LK){const s=netSaved();
+  return{adaptiveStream:false,dynacast:false,webAudioMix:AC?{audioContext:AC}:true,
+    audioCaptureDefaults:{deviceId:s.mic||undefined,echoCancellation:true,noiseSuppression:true,autoGainControl:true},
+    audioOutput:s.spk?{deviceId:s.spk}:undefined,
+    // speech: 24 kbps is plenty for voices that the cave muffles anyway, and half the upload of the default. DTX (send almost
+    // nothing while you're quiet) and RED (each packet carries a spare copy of the last one, so a lost packet isn't a gap) stay on.
+    publishDefaults:{audioPreset:LK.AudioPresets.speech,dtx:true,red:true}}}
+function micLog(){const t=micTrack();if(!t)return;const g=t.getSettings?t.getSettings():{};vlog('mic: '+(t.label||'?')+' · echo cancel '+g.echoCancellation+' · noise '+g.noiseSuppression+' · gain '+g.autoGainControl)}
+// why the voice server let you go, in words
+function netGoneWhy(LK,why){const D=LK.DisconnectReason||{};
+  if(why===D.DUPLICATE_IDENTITY)return'You joined this crew again from another tab or window, so this one left.';
+  if(why===D.PARTICIPANT_REMOVED)return'You were removed from the crew.';
+  if(why===D.ROOM_DELETED||why===D.ROOM_CLOSED)return'The crew\'s voice room was closed.';
+  if(why===D.SERVER_SHUTDOWN||why===D.MIGRATION)return'The voice server restarted. Join again with the same code.';
+  return'Lost the connection to the voice server, so you left the crew. Join again with the same code.'}
+function netSaved(){try{return JSON.parse(localStorage.getItem('tidewater-net')||'{}')||{}}catch(e){return{}}}
 // ---------- joining a crew: a loading screen until voice really works, and a plain message for whatever doesn't ----------
 // Steps: a pass for the voice server, the server itself, your microphone, your voice reaching the server, the host answering
 // (joiners), every crewmate's voice reaching you, and the browser letting sound play. Each one that fails says what went wrong
@@ -2122,13 +2148,13 @@ async function connConnect(asHost){if(NET.on||NET.busy)return;NET.stEl=$(asHost?
     else{LK=window.LivekitClient;if(!LK){connStep('pass','fail');await connAsk('The voice library didn\'t load. Reload the page and try again.',[BACK]);return back()}
       // 1. a pass (token) from our own server
       let j=null;for(;;){connStep('pass','wait');let why;
-        try{const r=await withTimeout(fetch('/api/token?room='+encodeURIComponent(room)+'&name='+encodeURIComponent(name)),12000,'The game server');j=await r.json().catch(()=>({}));
-          if(r.ok&&j.token)break;why='The game server couldn\'t hand out a voice pass ('+(j.error||'it answered '+r.status)+').'}
+        try{const r=await withTimeout(fetch('/api/token?room='+encodeURIComponent(room)+'&name='+encodeURIComponent(name)+'&id='+encodeURIComponent(netPid())),12000,'The game server');j=await r.json().catch(()=>({}));
+          if(r.ok&&j.token)break;if(j.full){if(!live())return;connStep('pass','fail','crew full');await connAsk(j.error+' Ask the host to start another crew.',[BACK]);return back()}why='The game server couldn\'t hand out a voice pass ('+(j.error||'it answered '+r.status)+').'}
         catch(e){why='Couldn\'t reach the game server. Check your internet connection. ('+(e&&e.message||e)+')'}
         if(!live())return;connStep('pass','fail');if(await connAsk(why,[['retry','Try again',1],BACK])==='back')return back()}
       if(!live())return;connStep('pass','ok');
       // 2. the voice server
-      R=new LK.Room({adaptiveStream:false,dynacast:false,webAudioMix:AC?{audioContext:AC}:true,audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});netRoomEvents(R,LK);
+      R=new LK.Room(netRoomOpts(LK));netRoomEvents(R,LK);
       for(;;){connStep('server','wait');const t0=performance.now();
         try{await withTimeout(R.connect(j.url,j.token),15000,'Connecting');connStep('server','ok',Math.round(performance.now()-t0)+' ms');break}
         catch(e){try{await R.disconnect()}catch(_){}if(!live())return;connStep('server','fail');
@@ -2150,7 +2176,7 @@ async function connConnect(asHost){if(NET.on||NET.busy)return;NET.stEl=$(asHost?
           const a=await connAsk(msg,[['retry','Try again',1],['nomic','Join without talking'],BACK]);if(!live())return;if(a==='back')return back();
           if(a==='nomic'){NET.noMic=true;connStep('mic','skip','listening only');break}}}
       if(!live())return;
-      if(!NET.noMic){connStep('mic','ok');const mt=micTrack();if(mt)mt.addEventListener('ended',()=>{if(NET.room===R)say('Your microphone stopped. Check it\'s plugged in, then leave the crew and join again.')});
+      if(!NET.noMic){connStep('mic','ok');micLog();const mt=micTrack();if(mt)mt.addEventListener('ended',()=>{if(NET.room===R)say('Your microphone stopped. Check it\'s plugged in, then leave the crew and join again.')});
         // 4. your voice reaching the server
         const a=await wait('out',async()=>{const pub=R.localParticipant.getTrackPublication(LK.Track.Source.Microphone),t=pub&&pub.track;if(!t)return false;let sent=0;
             const rep=await t.getRTCStatsReport().catch(()=>null);rep&&rep.forEach(x=>{if(x.type==='outbound-rtp'&&x.kind==='audio')sent=x.bytesSent||0});return sent>0},8000,
@@ -2186,7 +2212,8 @@ function netRoomEvents(R,LK){const E=LK.RoomEvent;
   R.on(E.TrackSubscribed,(track,pub,p)=>{if(track.kind!=='audio')return;vlog(p.name+' voice subscribed');const peer=netPeer(p.identity,p.name),el=track.attach();el.hidden=true;document.body.append(el);peer.track=track;peer.els=[el];if(AC)track.setWebAudioPlugins(netChain(peer))});
   R.on(E.TrackUnsubscribed,(track,pub,p)=>{track.detach().forEach(e=>e.remove());const peer=NET.peers.get(p.identity);if(peer)peer.track=null});
   R.on(E.TrackSubscriptionFailed,(sid,p)=>{vlog((p&&p.name)+' voice failed to subscribe');if(NET.vc)say('Couldn\'t get '+(p&&p.name||'a crewmate')+'\'s voice. Ask them to leave and join again.')});
-  R.on(E.Disconnected,()=>{if(NET.room===R){const inGame=G.phase==='play'||G.phase==='paused'||G.phase==='end';netReset('Lost the connection to the voice server, so you left the crew. Join again with the same code.');if(inGame){GRAB.on=DEATH.on=false;toMenu();$('mainNote').textContent='Lost the connection to the voice server, so you left the crew. Join again with the same code.'}}});
+  R.on(E.Disconnected,why=>{if(NET.room===R){const inGame=G.phase==='play'||G.phase==='paused'||G.phase==='end',msg=netGoneWhy(LK,why);vlog('disconnected: '+(LK.DisconnectReason[why]||why));netReset(msg);if(inGame){GRAB.on=DEATH.on=false;toMenu();$('mainNote').textContent=msg}}});
+  R.on(E.MediaDevicesChanged,()=>{vlog('audio devices changed');if(!$('pause').hidden)devPanel()});
   R.on(E.AudioPlaybackStatusChanged,()=>{vlog('playback allowed: '+R.canPlaybackAudio);if(!R.canPlaybackAudio)say('Click to hear your crew.')});
   R.on(E.MediaDevicesError,e=>{vlog('mic error '+(e&&e.message));if(NET.vc)say('Microphone problem: '+(e&&e.message||'it stopped')+'.')});
   R.on(E.TrackMuted,(pub,p)=>vlog((p&&p.name)+' muted '+pub.kind));R.on(E.TrackUnmuted,(pub,p)=>vlog((p&&p.name)+' unmuted '+pub.kind));
@@ -2435,8 +2462,8 @@ function netAudio(dt){if(!AC)return;const L=AC.listener,cp=camera.position;camer
 // ---------- your voice: how loud you are, how far the monsters hear it, the HUD meter ----------
 // talkDb: below this you're silent. loudDb: at or over it you're shouting (the tick on the meter).
 // talkR / loudR: how far the Lamplighter hears you (m); the angler hears the same when your head is above water.
-const VOC={talkDb:-46,loudDb:-24,talkR:2.5,loudR:9,hold:.45};
-const VO={an:null,src:null,track:null,buf:new Float32Array(1024),db:-90,r:0,hold:0,loud:false,fake:null,chk:0};
+const VOC={talkDb:-46,loudDb:-24,talkR:2.5,loudR:9,hold:.45,overFloor:10};   // overFloor: dB over the room's steady noise before it counts as talking
+const VO={floor:-70,fl:[],flT:0,flMin:0,an:null,src:null,track:null,buf:new Float32Array(1024),db:-90,r:0,hold:0,loud:false,fake:null,chk:0};
 function micTrack(){if(NET.room){const LK=window.LivekitClient,pub=LK&&NET.room.localParticipant.getTrackPublication(LK.Track.Source.Microphone);return pub&&pub.track&&pub.track.mediaStreamTrack||null}return VO.fake}
 // ?net=local has no LiveKit: use the browser's microphone directly, or a test tone with &tone=1
 async function voLocalMic(){if(!NET.local||VO.fake)return;try{const s=await navigator.mediaDevices.getUserMedia({audio:true});VO.fake=s.getAudioTracks()[0]}
@@ -2447,7 +2474,11 @@ function voUpdate(dt){VO.chk-=dt;if(VO.chk<=0){VO.chk=.5;voInit()}
   let db=-90;if(VO.an&&!NET.muted&&VO.track&&VO.track.enabled&&VO.track.readyState==='live'){VO.an.getFloatTimeDomainData(VO.buf);let s=0;for(let i=0;i<VO.buf.length;i++)s+=VO.buf[i]*VO.buf[i];db=10*Math.log10(s/VO.buf.length+1e-12)}
   if(VO.testDb!=null)db=VO.testDb;   // tests
   VO.db=db>VO.db?db:Math.max(db,VO.db-dt*40);
-  const live=G.phase==='play'&&!DEATH.on&&!GRAB.on,want=!live?0:VO.db>=VOC.loudDb?VOC.loudR:VO.db>=VOC.talkDb?VOC.talkR:0;
+  // the room's own noise: the quietest moment of each quarter second, and the quietest of the last 4 s. Speech always has
+  // pauses in it, so this only climbs for a sound that never stops; talking then has to rise clearly above it.
+  VO.flMin=VO.flT>0?Math.min(VO.flMin,db):db;VO.flT+=dt;if(VO.flT>=.25){VO.fl.push(VO.flMin);if(VO.fl.length>16)VO.fl.shift();VO.flT=0;VO.floor=Math.min(...VO.fl)}
+  const talkAt=Math.min(VOC.loudDb-6,Math.max(VOC.talkDb,VO.floor+VOC.overFloor));VO.talkAt=talkAt;
+  const live=G.phase==='play'&&!DEATH.on&&!GRAB.on,want=!live?0:VO.db>=VOC.loudDb?VOC.loudR:VO.db>=talkAt?VOC.talkR:0;
   if(want>=VO.r){VO.r=want;VO.hold=VOC.hold}else{VO.hold-=dt;if(VO.hold<=0)VO.r=want}
   VO.loud=VO.r>=VOC.loudR;NET.talk=VO.r>0;voHud()}
 // a chunky retro level meter: lit blocks, a white peak block that hangs a moment, and a notch at the loud mark
@@ -2466,9 +2497,19 @@ function volInput(id){const r=document.createElement('input');r.type='range';r.m
   const p=()=>NET.peers.get(id);r.value=Math.round(pVol(p())*100);r.setAttribute('aria-label','Voice volume of '+(p()||{}).name);r.title='Their voice volume';
   r.addEventListener('input',()=>{const q=p();if(!q)return;NET.vol[q.name]=r.value/100;saveNet({vol:NET.vol});document.querySelectorAll('input.vol[data-id="'+id+'"]').forEach(o=>{if(o!==r)o.value=r.value})});
   r.dataset.id=id;return r}
-function volPanel(){$('echoRow').hidden=!NET.on;$('echoChk').checked=SELF.on;const box=$('pVol'),ul=$('pVolL');box.hidden=!NET.on||!NET.peers.size;if(box.hidden)return;ul.textContent='';
+function volPanel(){$('echoRow').hidden=!NET.on;devPanel();$('echoChk').checked=SELF.on;const box=$('pVol'),ul=$('pVolL');box.hidden=!NET.on||!NET.peers.size;if(box.hidden)return;ul.textContent='';
   for(const p of NET.peers.values()){const li=document.createElement('li'),nm=document.createElement('span');nm.textContent=p.name;li.append(nm,volInput(p.id));ul.append(li)}}
 
+// ---------- which mic and speakers (pause menu; saved for next time) ----------
+async function devPanel(){const R=NET.room,LK=window.LivekitClient,row=$('devRow');row.hidden=!R||!LK;if(row.hidden)return;
+  const fill=async(kind,sel)=>{let list=[];try{list=await LK.Room.getLocalDevices(kind,false)}catch(e){}const cur=R.getActiveDevice(kind)||'default';sel.textContent='';
+    for(const d of list){const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||(kind==='audioinput'?'Microphone':'Speakers');if(d.deviceId===cur)o.selected=true;sel.append(o)}
+    sel.disabled=list.length<2;return list.length};
+  await fill('audioinput',$('devMic'));
+  const canOut=AC&&'setSinkId'in AC;$('devSpkL').hidden=!canOut;if(canOut)await fill('audiooutput',$('devSpk'))}
+for(const [id,kind,key] of[['devMic','audioinput','mic'],['devSpk','audiooutput','spk']])$(id).addEventListener('change',async e=>{const R=NET.room,v=e.target.value;if(!R)return;
+  try{await R.switchActiveDevice(kind,v);saveNet({[key]:v});vlog(kind+' → '+e.target.selectedOptions[0].textContent);if(kind==='audioinput')setTimeout(micLog,300)}
+  catch(err){say('Couldn\'t switch to that device: '+(err&&err.message||err));devPanel()}});
 // ---------- voice check (F8) ----------
 // A live readout of every crewmate's voice: is the track there, is audio flowing in (kB/s), how much is lost or patched over by the
 // browser (conceal %), how far behind it plays (buf ms), and what the game does to it (gain, muffle, walls). The first 20 s of each dive
@@ -2491,7 +2532,7 @@ async function vdbgSample(){const R=NET.room,now=performance.now(),rows=[];
           pr:x.packetsReceived||0,scs:x.silentConcealedSamples||0,sd:x.totalSamplesDuration||0,en:x.totalAudioEnergy||0})})}catch(e){}
     if(NET.local)r.talk=true
     rows.push(r)}
-  VDBG.rows=rows;VDBG.head='audio '+(AC?AC.state:'none')+(R?' · playback '+(R.canPlaybackAudio?'ok':'BLOCKED')+' · '+R.state:NET.local?' · local test':'')+(NET.loading?' · loading':'')+' · round '+NET.round;
+  VDBG.rows=rows;VDBG.head='audio '+(AC?AC.state:'none')+(R?' · playback '+(R.canPlaybackAudio?'ok':'BLOCKED')+' · '+R.state:NET.local?' · local test':'')+(NET.loading?' · loading':'')+' · round '+NET.round+' · mic floor '+Math.round(VO.floor)+' dB, talk at '+Math.round(VO.talkAt||VOC.talkDb);
   const f=v=>v==null?'-':typeof v==='number'?(Math.abs(v)<10?v.toFixed(2):Math.round(v)):v;
   if(NET.rT0&&now-NET.rT0<20000&&G.phase!=='menu')for(const r of rows)vlog(r.n+' trk '+f(r.trk)+(r.mu?' MUTED':'')+' in '+f(r.kbs)+'kB/s conceal '+f(r.conc)+'% buf '+f(r.buf)+'ms gain '+f(r.g)+' f '+f(r.f)+' los '+r.los+' r '+r.r+'/'+NET.round+' a '+r.a+' age '+r.age+'ms · '+VDBG.head,true)
   vdbgDraw();if(NET.on){await lqMe();lqTick(rows)}else lqDraw([])}
@@ -2798,7 +2839,8 @@ function crewSw(){const box=$('cSw');if(!box.children.length)LOOKS.forEach((L,i)
     b.addEventListener('click',()=>{LOOK=i;saveNet({look:i});VP.look(i);ME.look(i);crewSw()});box.append(b)});
   [...box.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===LOOK)));$('cLookName').textContent='· '+LOOKS[LOOK].n}
 {let s={};try{s=JSON.parse(localStorage.getItem('tidewater-net')||'{}')||{}}catch(e){}
-  NET.vol=s.vol||{};SELF.on=s.echo!==false;$('echoChk').addEventListener('change',e=>{SELF.on=e.target.checked;saveNet({echo:SELF.on})});document.querySelectorAll('.nameIn').forEach(el=>el.value=s.name||'');$('jCode').value=_nq.get('crew')||'';if(_nq.get('crew'))setTimeout(()=>showScr('sJoin'),0)}
+  NET.vol=s.vol||{};SELF.on=s.echo===true;   // off until they tick it: on speakers it can leak back into the mic
+  $('echoChk').addEventListener('change',e=>{SELF.on=e.target.checked;saveNet({echo:SELF.on})});document.querySelectorAll('.nameIn').forEach(el=>el.value=s.name||'');$('jCode').value=_nq.get('crew')||'';if(_nq.get('crew'))setTimeout(()=>showScr('sJoin'),0)}
 
 window.claude?.hot?.snapshot?.(()=>(G.phase==='play'||G.phase==='paused')?{phase:'play',cfg:G.cfg,t:G.t,p:[P.x,P.z,camY,G.yaw,G.pitch],str:G.str,br:G.br,ex:G.exhausted,fl:G.flags,st:SCR.stone}:{phase:'menu',cfg:G.cfg});
 
