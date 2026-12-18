@@ -205,7 +205,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
       <b>Right click</b><span>Hold to ready the stone</span>
       <b>Right + left</b><span>Scratch the rock</span>
       <b>E</b><span>Pick up or put down the chest</span>
-      <b>C or Ctrl</b><span>Crouch (C toggles, Ctrl holds)</span>
+      <b>C</b><span>Crouch (tap to toggle, hold to crouch until you let go)</span>
       <b>Space / C</b><span>Swim up / dive</span>
       <b>V</b><span>Third-person view (preview)</span>
       <b>N</b><span>Mute your microphone (in a crew)</span>
@@ -258,7 +258,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
   <div class="box">
     <h2>Paused</h2>
     <p>The tide waits while you do. Click to step back into the cave.</p>
-    <p style="color:var(--dim)">Hold left click to lift your lantern. Hold right click to ready the stone: a ring shows where it will touch. Keep holding and press left click to scratch. Push the stone to the edge of the screen to turn. Crouch (C, or hold Ctrl) to reach the floor. Your stone wears down as you use it, and smaller stones scratch thinner lines. Find the captain's chest in the shaft of light and carry it back to the rowboat. E picks it up and puts it down. It's heavy: you move and swim slower, swimming tires you fast, and the Lamplighter can hear you from further away. Once the water is past your waist, the Lamplighter sits down where he is and waits: don't come within arm's reach. Something else comes in with the tide. It can't see, but it hears anything that breaks the surface. Wading and swimming on top draw it, and swimming underwater doesn't.</p>
+    <p style="color:var(--dim)">Hold left click to lift your lantern. Hold right click to ready the stone: a ring shows where it will touch. Keep holding and press left click to scratch. Push the stone to the edge of the screen to turn. Crouch (tap C, or hold it) to reach the floor. Your stone wears down as you use it, and smaller stones scratch thinner lines. Find the captain's chest in the shaft of light and carry it back to the rowboat. E picks it up and puts it down. It's heavy: you move and swim slower, swimming tires you fast, and the Lamplighter can hear you from further away. Once the water is past your waist, the Lamplighter sits down where he is and waits: don't come within arm's reach. Something else comes in with the tide. It can't see, but it hears anything that breaks the surface. Wading and swimming on top draw it, and swimming underwater doesn't.</p>
     <p id="lockNote" hidden style="color:var(--hot2)">Your mouse wasn't captured that time. Wait a moment and click Back to the cave again. If it keeps slipping, you can play without capturing it.</p>
     <div id="pVol" hidden><p class="sect">Crew voices</p><ul id="pVolL" class="volL"></ul></div>
     <label class="chk" id="echoRow" hidden><input type="checkbox" id="echoChk" checked> Hear the cave echo your own voice (best with headphones)</label>
@@ -1072,7 +1072,8 @@ addEventListener('keydown',e=>{
   if(G.phase!=='play')return;
   keys[e.code]=true;
   if(e.code==='Escape'&&noLock)pause();
-  if(e.code==='KeyC'&&!e.repeat&&G.mode==='stand')G.crouch=!G.crouch;
+  // C: a tap toggles crouch, a long hold crouches until it's let go. Ctrl is no longer a crouch key: Ctrl+W (walking) closes the tab in Chrome and the page can't stop it.
+  if(e.code==='KeyC'&&!e.repeat&&G.mode==='stand'){G.cDown=performance.now();G.cWas=G.crouch;G.crouch=true}
   if(e.code==='Space'&&!e.repeat)G.swimReq=true;
   if(e.code==='KeyE'&&!e.repeat)chestKey();
   if(G.debug&&e.code==='KeyT'&&!e.repeat){if(CHEST.held)chestDrop(true);chestPlace(P.x-Math.sin(G.yaw)*.9,P.z-Math.cos(G.yaw)*.9,G.yaw);say('Debug: the chest is in front of you.')}
@@ -1085,7 +1086,9 @@ addEventListener('keydown',e=>{
   if(G.debug&&e.code==='KeyF'&&!e.repeat){spawnAngler(2);say('Debug: the angler is two rooms away.')}
   if(G.debug&&e.code==='KeyH'&&!e.repeat){MON.harmless=!MON.harmless;say(MON.harmless?'Debug: the Lamplighter can\'t hurt you.':'Debug: the Lamplighter is dangerous again.')}
 });
-addEventListener('keyup',e=>{keys[e.code]=false});
+addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyC'&&G.cDown){const held=performance.now()-G.cDown>300;G.cDown=0;if(G.mode==='stand')G.crouch=held?false:!G.cWas}});
+// a stray Ctrl+W or Ctrl+R mid-dive asks before the tab goes (and, for a host, before the crew ends)
+addEventListener('beforeunload',e=>{if(NET.on||G.phase==='play'||G.phase==='paused'){e.preventDefault();e.returnValue=''}});
 // browsers only let sound start from a click or key press: every press re-checks that crew voices and our own sound are actually playing
 function audioKick(){if(AC&&AC.state!=='running')AC.resume().catch(()=>{});const R=NET.room;if(R&&!R.canPlaybackAudio)R.startAudio().catch(()=>{});
   for(const p of NET.peers.values())for(const el of p.els||[])if(el.paused)el.play().catch(()=>{})}
@@ -1495,7 +1498,7 @@ function update(dt){
   if(G.exhausted&&canStand)G.swim=false;
   G.mode=G.swim?(G.exhausted?'sink':'swim'):'stand';
   if(G.mode!=='stand')G.crouch=false;
-  const crouch=G.mode==='stand'&&(G.crouch||keys.ControlLeft||keys.ControlRight);G.crouchOn=crouch;
+  const crouch=G.mode==='stand'&&G.crouch;G.crouchOn=crouch;
   let spd;
   if(G.mode==='stand'){spd=run&&!crouch?5.2:3.0;if(lv>.02)spd*=1-.65*clamp(lv/WAIST,0,1);if(deep)spd*=1-.5*clamp((lv-WAIST)/(STAND_MAX-WAIST),0,1);if(G.exhausted&&deep)spd=Math.min(spd,.6);if(crouch)spd*=.45;if(CHEST.held)spd*=run&&!crouch?CARRY.run:CARRY.walk}
   else if(G.mode==='swim'){spd=run&&G.str>.05?2.6:1.8;if(CHEST.held)spd*=CARRY.swim}else spd=.8;
@@ -1519,7 +1522,7 @@ function update(dt){
   if(G.mode==='stand'){G.bobT+=moved*2.4;camY+=((crouch?.98:EYE)+Math.sin(G.bobT)*(crouch?.025:.045)-camY)*Math.min(1,dt*8)}
   const airL=ceilingAt(P.x,P.z)-.25;
   if(G.mode==='swim'){const surf=Math.min(lv+.22,airL)+Math.sin(G.t*1.7)*.035;
-    if(keys.KeyC||keys.ControlLeft||keys.ControlRight)camY-=1.8*dt;else if(camY<surf)camY=Math.min(surf,camY+(keys.Space?2.4:1.3)*dt);else camY+=(surf-camY)*Math.min(1,dt*4)}
+    if(keys.KeyC)camY-=1.8*dt;else if(camY<surf)camY=Math.min(surf,camY+(keys.Space?2.4:1.3)*dt);else camY+=(surf-camY)*Math.min(1,dt*4)}
   else if(G.mode!=='stand')camY-=.6*dt;
   camY=clamp(camY,.35,airL);
   const under=camY<lv-.02;
