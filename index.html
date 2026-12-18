@@ -102,6 +102,16 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
 .go:disabled{opacity:.5;cursor:default}
 #netHud{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:calc(14px + env(safe-area-inset-top,0px));color:var(--dim);font-size:19px;line-height:1.35;white-space:pre;text-shadow:0 0 4px #000}
 #netEnd{color:var(--hot2)}
+#lq{position:fixed;right:max(14px,env(safe-area-inset-right,0px));top:calc(14px + env(safe-area-inset-top,0px));z-index:40;width:min(340px,calc(100vw - 28px));padding:8px 10px 9px;background:rgba(0,0,0,.62);box-shadow:0 0 0 2px rgba(0,0,0,.6);border:1px solid var(--line);color:var(--dim);font-size:18px;line-height:1.15;letter-spacing:.06em;text-transform:uppercase;pointer-events:none;image-rendering:pixelated;text-shadow:0 0 3px #000}
+#lq .lqh{color:var(--hot);letter-spacing:.2em;margin-bottom:4px;display:flex;justify-content:space-between}#lq .lqh i{font-style:normal;color:var(--line);letter-spacing:.08em}
+#lq .lqr{display:flex;align-items:center;gap:8px;white-space:nowrap}
+#lq .lqn{color:var(--ink);max-width:11ch;overflow:hidden;text-overflow:ellipsis}
+#lq .lqv{margin-left:auto}#lq .lqw{color:var(--ink)}#lq .g{color:#7fbf6a}#lq .a{color:var(--hot2)}#lq .r{color:#ff3b24}
+#lq .lqb{display:inline-flex;align-items:flex-end;gap:2px;height:12px}#lq .lqb b{width:4px;background:#2a2620}#lq .lqb b:nth-child(1){height:4px}#lq .lqb b:nth-child(2){height:7px}#lq .lqb b:nth-child(3){height:10px}#lq .lqb b:nth-child(4){height:12px}
+#lq .lqb b.g{background:#7fbf6a}#lq .lqb b.a{background:var(--hot2)}#lq .lqb b.r{background:#ff3b24}
+#lq .lqp{margin-top:6px;padding-top:5px;border-top:1px solid #2a2722}#lq .lqs{font-size:16px}
+#lq .lqst{display:flex;gap:1px;margin-top:3px;padding:2px;background:rgba(0,0,0,.5)}#lq .lqst b{flex:1;height:10px;background:#15130f}
+#lq .lqf{margin-top:6px;color:var(--ink);font-size:16px}#lq .lqk{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:3px;font-size:14px}#lq .lqk b{display:inline-block;width:8px;height:8px;margin-right:4px}
 #netLoad{background:#050505;z-index:5}#netLoadP{color:var(--dim);letter-spacing:.08em}
 #menu{justify-content:flex-end}
 .scr{max-width:760px}
@@ -226,6 +236,7 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
   </div>
 </div>
 
+<div id="lq" hidden></div>
 <div id="netLoad" class="ov center" hidden><div class="box"><h2>Into the cave</h2><p id="netLoadP"></p></div></div>
 <div id="fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none"></div>
 <div id="hud" hidden>
@@ -1068,6 +1079,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyV'&&!e.repeat)G.view=G.view==='fp'?'tp':'fp';
   if(e.code==='KeyN'&&!e.repeat&&NET.on)netMute();
   if(e.code==='F8'&&!e.repeat){e.preventDefault();VDBG.on=!VDBG.on;vdbgDraw()}
+  if(e.code==='F9'&&!e.repeat){e.preventDefault();LQ.on=!LQ.on;try{localStorage.setItem('tidewater-lq',LQ.on?'1':'0')}catch(_){}VDBG.t=0;lqDraw([])}
   if(e.code==='Backquote'&&!e.repeat){G.debug=!G.debug;$('dbgChk').checked=G.debug}
   if(G.debug&&e.code==='KeyM'&&!e.repeat)summonMonster();
   if(G.debug&&e.code==='KeyF'&&!e.repeat){spawnAngler(2);say('Debug: the angler is two rooms away.')}
@@ -2090,7 +2102,7 @@ async function netConnect(asHost){if(NET.on||NET.busy)return;NET.stEl=$(asHost?'
       R.on(E.Disconnected,()=>{if(NET.room===R)netReset('Disconnected from the crew.')});
       R.on(E.AudioPlaybackStatusChanged,()=>{vlog('playback allowed: '+R.canPlaybackAudio);if(!R.canPlaybackAudio)say('Click to hear your crew.')});
       R.on(E.TrackMuted,(pub,p)=>vlog((p&&p.name)+' muted '+pub.kind));R.on(E.TrackUnmuted,(pub,p)=>vlog((p&&p.name)+' unmuted '+pub.kind));
-      R.on(E.Reconnecting,()=>vlog('reconnecting…'));R.on(E.Reconnected,()=>vlog('reconnected'));
+      R.on(E.Reconnecting,()=>{LQ.rec++;vlog('reconnecting…')});R.on(E.Reconnected,()=>vlog('reconnected'));
       R.on(E.ConnectionQualityChanged,(q,p)=>vlog((p&&p.name)+' link '+q));
       await R.connect(j.url,j.token);NET.room=R;NET.id=R.localParticipant.identity;
       R.remoteParticipants.forEach(p=>netPeer(p.identity,p.name));
@@ -2109,7 +2121,7 @@ function netHostGone(){const msg='The host left, so the crew has ended.';NET.hos
 function netReset(msg){const r=NET.room,wasHost=NET.host;NET.room=null;NET.loading=null;$('netLoad').hidden=true;if(NET.bc){NET.bc.close();NET.bc=null}
   for(const id of[...NET.peers.keys()])netGone(id);Object.assign(NET,{on:false,host:false,live:false,tgt:null,mon:null,ang:null,wAt:0,talk:false,round:0,rT0:0});parReset(null);
   if(r){const go=()=>{try{r.disconnect()}catch(e){}};if(wasHost)setTimeout(go,250);else go()}   // the host lingers a moment so its goodbye gets out
-  netUI();$('netHud').textContent='';
+  netUI();$('netHud').textContent='';Object.assign(LQ,{drops:{net:0,game:0},rec:0,mePrev:null});LQ.hist.clear();LQ.st.clear();VDBG.prev.clear();lqDraw([]);
   if(G.phase==='lobby'||NET.stEl===$('lStatus')){NET.stEl=null;if(G.phase==='lobby'){G.phase='menu';$('lobby').hidden=true;showScr('sMain')}}netStatus(msg||'')}
 function netMute(){NET.muted=!NET.muted;if(NET.room)NET.room.localParticipant.setMicrophoneEnabled(!NET.muted).catch(()=>{});say(NET.muted?'Your microphone is off (N).':'Your microphone is on.');netHud()}
 
@@ -2194,7 +2206,7 @@ function netTick(dt){
   NET.sT-=dt;if(NET.sT<=0){NET.sT=1/NETC.sendHz;netSend(playerMsg(),false)}
   NET.scT=(NET.scT||0)-dt;if(NET.scT<=0&&NET.scrOut.length){NET.scT=.2;const q=NET.scrOut;NET.scrOut=[];if(NET.host)for(const v of q)NET.scrAll.push(v);scrSendAll(q)}
   if(NET.host&&NET.live){NET.wTk-=dt;if(NET.wTk<=0){NET.wTk=1/NETC.worldHz;netSend(worldMsg(),false)}}
-  VDBG.t-=dt;if(VDBG.t<=0){VDBG.t=1;if(VDBG.on||(NET.rT0&&performance.now()-NET.rT0<20000))vdbgSample()}
+  {const nw=performance.now();if(nw-VDBG.t>=1000){VDBG.t=nw;if(VDBG.on||LQ.on||(NET.rT0&&performance.now()-NET.rT0<20000))vdbgSample()}}
   NET.hT-=dt;if(NET.hT<=0){NET.hT=.4;netHud();parHud();const now=performance.now();for(const p of[...NET.peers.values()])if(NET.local&&now-p.seen>NETC.timeout*1000&&p.id!==NET.hostId)netGone(p.id)}
   netAudio(dt)}
 // the loading screen at the start of a dive: the world waits until every crewmate has built the cave and checked in (or 9 s pass)
@@ -2375,21 +2387,86 @@ function volPanel(){$('echoRow').hidden=!NET.on;$('echoChk').checked=SELF.on;con
 const VDBG={on:false,el:null,t:0,prev:new Map(),rows:[],log:[]};
 function vlog(m,quiet){const t=NET.rT0?((performance.now()-NET.rT0)/1000).toFixed(1)+'s':'';const l='[voice] '+t+' '+m;console.log(l);if(quiet)return;VDBG.log.push(l);if(VDBG.log.length>12)VDBG.log.shift()}
 async function vdbgSample(){const R=NET.room,now=performance.now(),rows=[];
-  for(const p of NET.peers.values()){const c=p.ch,s=p.st,r={n:p.name,trk:!!p.track,mu:p.track?p.track.isMuted:null,kbs:null,loss:null,conc:null,buf:null,
+  for(const p of NET.peers.values()){const c=p.ch,s=p.st,r={id:p.id,n:p.name,trk:!!p.track,mu:p.track?p.track.isMuted:null,kbs:null,loss:null,conc:null,buf:null,
       g:c&&c.dbg?c.dbg[0]:null,f:c&&c.dbg?c.dbg[1]:null,los:c?c.los:null,cells:c?c.cells:null,r:s?s.r:null,a:s?s.a:null,age:Math.round(now-p.seen)};
     if(p.track&&p.track.getRTCStatsReport)try{const rep=await p.track.getRTCStatsReport();rep&&rep.forEach(x=>{if(x.type!=='inbound-rtp'||x.kind!=='audio')return;
         const q=VDBG.prev.get(p.id),dt=q?(x.timestamp-q.ts)/1000:0;
+        if(x.jitter!=null)r.jit=x.jitter*1000;
         if(q&&dt>0){r.kbs=(x.bytesReceived-q.by)/dt/1000;const tot=(x.totalSamplesReceived-q.sm)||0;r.conc=tot>0?100*(x.concealedSamples-q.cs)/tot:null;
-          const em=(x.jitterBufferEmittedCount-q.em)||0;r.buf=em>0?1000*(x.jitterBufferDelay-q.jd)/em:null;r.loss=(x.packetsLost-q.pl)||0}
-        VDBG.prev.set(p.id,{ts:x.timestamp,by:x.bytesReceived||0,sm:x.totalSamplesReceived||0,cs:x.concealedSamples||0,em:x.jitterBufferEmittedCount||0,jd:x.jitterBufferDelay||0,pl:x.packetsLost||0})})}catch(e){}
+          const em=(x.jitterBufferEmittedCount-q.em)||0;r.buf=em>0?1000*(x.jitterBufferDelay-q.jd)/em:null;r.loss=(x.packetsLost-q.pl)||0;
+          r.pr=((x.packetsReceived||0)-q.pr)||0;r.lossP=r.loss+r.pr>0?clamp(100*r.loss/(r.loss+r.pr),0,100):0;
+          // gaps: audio the browser had to make up because packets were missing, not counting made-up silence while they're quiet
+          r.gap=tot>0?clamp(100*((x.concealedSamples-q.cs)-((x.silentConcealedSamples||0)-q.scs))/tot,0,100):null;
+          const dd=(x.totalSamplesDuration||0)-q.sd;r.talk=dd>0&&Math.sqrt(Math.max(0,((x.totalAudioEnergy||0)-q.en)/dd))>.01}
+        VDBG.prev.set(p.id,{ts:x.timestamp,by:x.bytesReceived||0,sm:x.totalSamplesReceived||0,cs:x.concealedSamples||0,em:x.jitterBufferEmittedCount||0,jd:x.jitterBufferDelay||0,pl:x.packetsLost||0,
+          pr:x.packetsReceived||0,scs:x.silentConcealedSamples||0,sd:x.totalSamplesDuration||0,en:x.totalAudioEnergy||0})})}catch(e){}
+    if(NET.local)r.talk=true
     rows.push(r)}
   VDBG.rows=rows;VDBG.head='audio '+(AC?AC.state:'none')+(R?' · playback '+(R.canPlaybackAudio?'ok':'BLOCKED')+' · '+R.state:NET.local?' · local test':'')+(NET.loading?' · loading':'')+' · round '+NET.round;
   const f=v=>v==null?'-':typeof v==='number'?(Math.abs(v)<10?v.toFixed(2):Math.round(v)):v;
   if(NET.rT0&&now-NET.rT0<20000&&G.phase!=='menu')for(const r of rows)vlog(r.n+' trk '+f(r.trk)+(r.mu?' MUTED':'')+' in '+f(r.kbs)+'kB/s conceal '+f(r.conc)+'% buf '+f(r.buf)+'ms gain '+f(r.g)+' f '+f(r.f)+' los '+r.los+' r '+r.r+'/'+NET.round+' a '+r.a+' age '+r.age+'ms · '+VDBG.head,true)
-  vdbgDraw()}
+  vdbgDraw();if(LQ.on&&NET.on){await lqMe();lqTick(rows)}else lqDraw([])}
 function vdbgDraw(){if(!VDBG.el){VDBG.el=document.createElement('pre');VDBG.el.style.cssText='position:fixed;left:8px;top:8px;z-index:60;margin:0;padding:6px 8px;background:rgba(0,0,0,.72);color:#e8d9b0;font:12px/1.35 monospace;pointer-events:none;white-space:pre;max-width:70vw';document.body.append(VDBG.el)}
   VDBG.el.hidden=!VDBG.on;if(!VDBG.on)return;const f=(v,d)=>v==null?'-':v.toFixed(d);
   VDBG.el.textContent='VOICE CHECK (F8)  '+(VDBG.head||'')+'\n'+(VDBG.rows.length?VDBG.rows.map(r=>r.n.padEnd(12).slice(0,12)+(r.trk?r.mu?' MUTED ':' track ':' NO TRACK')+' in '+f(r.kbs,1)+' kB/s  lost '+(r.loss??'-')+'  conceal '+f(r.conc,0)+'%  buf '+f(r.buf,0)+' ms  gain '+f(r.g,2)+'  muffle '+(r.f==null?'-':Math.round(r.f))+' Hz  '+(r.los?'clear':'walls '+r.cells)+'  dive '+r.r+(r.a?' in':' out')+'  last '+r.age+' ms').join('\n'):'no crewmates')+'\n'+VDBG.log.slice(-6).join('\n')}
+// ---------- voice link readout (top right, in the lobby and the dive; F9 hides it) ----------
+// Once a second: can you reach the voice server (ping), is your own voice getting out (up kB/s, the loss the server reports back),
+// and for each crewmate, is their voice reaching you: LiveKit's own rating, packets lost, gaps the browser had to patch over,
+// jitter and delay, and how loud the game itself lets them be (distance, walls, water, the lost). The strip is the last 40 s,
+// one block a second, newest on the right, so a drop you hear can be matched to a colour: was it the network or the cave?
+const LQ={on:true,el:null,hist:new Map(),st:new Map(),me:null,mePrev:null,drops:{net:0,game:0},rec:0,N:40};
+const LQC={ok:['#7fbf6a','voice ok'],quiet:['#4a443a','quiet'],chop:['#ffb070','choppy'],drop:['#ff3b24','dropped'],game:['#5f86c4','game turned down'],none:['#6a1e12','no voice track']};
+const LQQ={excellent:4,good:3,poor:1,lost:0,unknown:-1};
+function lqQual(id){const R=NET.room;if(!R)return'';const p=id?R.remoteParticipants.get(id):R.localParticipant;return p&&p.connectionQuality||'unknown'}
+async function lqMe(){const R=NET.room;LQ.me=null;if(!R)return;const LK=window.LivekitClient,pub=LK&&R.localParticipant.getTrackPublication(LK.Track.Source.Microphone),t=pub&&pub.track;
+  const m={q:lqQual(null),kbs:null,loss:null,rtt:null,ping:null,mic:!!t&&!NET.muted};
+  if(t&&t.getRTCStatsReport)try{const rep=await t.getRTCStatsReport(),o={};rep&&rep.forEach(x=>{
+      if(x.type==='outbound-rtp'&&x.kind==='audio'){o.by=x.bytesSent||0;o.pk=x.packetsSent||0;o.ts=x.timestamp}
+      else if(x.type==='remote-inbound-rtp'&&x.kind==='audio'){o.pl=x.packetsLost||0;if(x.roundTripTime!=null)m.rtt=x.roundTripTime*1000}
+      else if(x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded'&&x.currentRoundTripTime!=null)m.ping=x.currentRoundTripTime*1000});
+    const q=LQ.mePrev,dt=q&&o.ts?(o.ts-q.ts)/1000:0;
+    if(dt>0){m.kbs=(o.by-q.by)/dt/1000;const sent=o.pk-q.pk,lost=(o.pl||0)-(q.pl||0);m.loss=sent>0?clamp(100*lost/sent,0,100):0}
+    if(o.ts)LQ.mePrev=o}catch(e){}
+  if(m.ping==null)m.ping=m.rtt;LQ.me=m}
+// one second of one crewmate, boiled down to a colour
+function lqState(p,r){if(NET.local)return r.g!=null&&r.g<.1?'game':'ok';
+  if(!r.trk)return'none';if(r.mu)return'quiet';
+  if(r.kbs!=null&&r.kbs<.05&&r.pr===0)return'drop';            // not even the silence packets are arriving
+  if((r.lossP||0)>15||(r.gap||0)>15)return'drop';
+  if((r.lossP||0)>3||(r.gap||0)>3)return'chop';
+  if(!r.talk)return'quiet';
+  return r.g!=null&&r.g<.1?'game':'ok'}
+function lqTick(rows){if(!NET.on){LQ.hist.clear();LQ.st.clear();return}
+  for(const r of rows){const s=lqState(NET.peers.get(r.id)||{},r),h=LQ.hist.get(r.id)||[],was=LQ.st.get(r.id);h.push(s);if(h.length>LQ.N)h.shift();LQ.hist.set(r.id,h);r.s=s;
+    if(s!==was){if(s==='drop'){LQ.drops.net++;vlog(r.n+' voice dropped (lost '+Math.round(r.lossP||0)+'%, gaps '+Math.round(r.gap||0)+'%, in '+(r.kbs==null?'-':r.kbs.toFixed(1))+' kB/s)')}
+      else if(s==='game'){LQ.drops.game++;vlog(r.n+' turned down by the game (vol '+Math.round(100*(r.g||0))+'%'+(r.los?'':' walls '+r.cells)+')',true)}
+      else if(was==='drop')vlog(r.n+' voice back ('+LQC[s][1]+')')}
+    LQ.st.set(r.id,s)}
+  for(const id of[...LQ.hist.keys()])if(!NET.peers.has(id)){LQ.hist.delete(id);LQ.st.delete(id)}
+  lqDraw(rows)}
+function lqDraw(rows){if(!LQ.el)LQ.el=$('lq');const el=LQ.el,show=LQ.on&&NET.on;el.hidden=!show;lqPrompt();if(!show)return;
+  const R=NET.room,me=LQ.me,f=(v,d=0)=>v==null?'-':v.toFixed(d),pc=v=>v==null?'-':Math.round(v)+'%';
+  const bars=q=>{const n=LQQ[q]??-1;let s='<span class="lqb">';for(let i=0;i<4;i++)s+='<b class="'+(i<n?n>=3?'g':n>=1?'a':'r':'')+'"></b>';return s+'</span><span class="lqw '+(n>=3?'g':n>=1?'a':n===0?'r':'')+'">'+(q||'-')+'</span>'};
+  let h='<div class="lqh">Voice link <i>F9 hide</i></div>';
+  const blocked=AC&&AC.state!=='running'||R&&!R.canPlaybackAudio;
+  if(NET.local)h+='<div class="lqr">Server <span class="lqw">local test · no network</span></div>';
+  else{const st=R?R.state:'-',ok=st==='connected';
+    h+='<div class="lqr">Server <span class="lqw '+(ok?'g':'r')+'">'+st+'</span><span class="lqv">ping '+f(me&&me.ping)+' ms</span></div>';
+    h+='<div class="lqr"><span class="lqn">You</span>'+bars(me&&me.q)+'</div><div class="lqs">'+(me&&!me.mic?'mic off':'up '+f(me&&me.kbs,1)+' kB/s · lost '+pc(me&&me.loss))+'</div>'}
+  if(blocked)h+='<div class="lqr"><span class="lqw r">Sound blocked: click the page</span></div>';
+  if(!rows.length)h+='<div class="lqs">No crewmates yet</div>';
+  for(const r of rows){const hs=LQ.hist.get(r.id)||[],c=LQC[r.s||'quiet'];
+    h+='<div class="lqp"><div class="lqr"><span class="lqn">'+esc(r.n)+'</span>'+(NET.local?'':bars(lqQual(r.id)))+'<span class="lqv" style="color:'+(r.s==='quiet'?'':c[0])+'">'+c[1]+'</span></div>';
+    if(!NET.local)h+='<div class="lqs">in '+f(r.kbs,1)+' kB/s · lost '+pc(r.lossP)+' · gaps '+pc(r.gap)+' · jitter '+f(r.jit)+' ms · delay '+f(r.buf)+' ms</div>';
+    h+='<div class="lqs">game vol '+(r.g==null?'-':Math.round(100*r.g)+'%')+(r.los===false?' · walls '+r.cells:'')+(r.talk?' · talking':'')+'</div><div class="lqst">';
+    for(let i=0;i<LQ.N-hs.length;i++)h+='<b></b>';for(const s of hs)h+='<b style="background:'+LQC[s][0]+'"></b>';h+='</div></div>'}
+  h+='<div class="lqf">Drops: network '+LQ.drops.net+' · game '+LQ.drops.game+(NET.local?'':' · reconnects '+LQ.rec)+'</div>';
+  h+='<div class="lqk">'+['ok','quiet','chop','drop','game'].map(k=>'<span><b style="background:'+LQC[k][0]+'"></b>'+LQC[k][1]+'</span>').join('')+'</div>';
+  el.innerHTML=h;lqPrompt()}
+// the key prompts also live top right: keep them under the readout
+function lqPrompt(){const pr=$('prompt');if(LQ.el&&!LQ.el.hidden){const b=LQ.el.getBoundingClientRect().bottom;pr.style.top=Math.max(70,b+16)+'px'}else pr.style.top=''}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+try{if(localStorage.getItem('tidewater-lq')==='0')LQ.on=false}catch(e){}
 // ---------- the parrot ----------
 // It rides on one diver's shoulder (the host's, at the start of each dive). Hold Tab and it stretches over to listen;
 // let go and it flies to the nearest crewmate who isn't right beside you and says it back to them in a parrot's pitch.
