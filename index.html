@@ -1069,6 +1069,9 @@ addEventListener('blur',()=>{keys={};MB.l=MB.r=false;pause()});
 
 addEventListener('keydown',e=>{
   if(e.code==='Space'||e.code==='Tab'||e.ctrlKey)e.preventDefault();
+  // the voice checks work in the lobby too
+  if(e.code==='F8'&&!e.repeat){e.preventDefault();VDBG.on=!VDBG.on;vdbgDraw()}
+  if(e.code==='F9'&&!e.repeat){e.preventDefault();LQ.on=!LQ.on;lqDraw(LQ.rows)}
   if(G.phase!=='play')return;
   keys[e.code]=true;
   if(e.code==='Escape'&&noLock)pause();
@@ -1078,8 +1081,6 @@ addEventListener('keydown',e=>{
   if(G.debug&&e.code==='KeyT'&&!e.repeat){if(CHEST.held)chestDrop(true);chestPlace(P.x-Math.sin(G.yaw)*.9,P.z-Math.cos(G.yaw)*.9,G.yaw);say('Debug: the chest is in front of you.')}
   if(e.code==='KeyV'&&!e.repeat)G.view=G.view==='fp'?'tp':'fp';
   if(e.code==='KeyN'&&!e.repeat&&NET.on)netMute();
-  if(e.code==='F8'&&!e.repeat){e.preventDefault();VDBG.on=!VDBG.on;vdbgDraw()}
-  if(e.code==='F9'&&!e.repeat){e.preventDefault();LQ.on=!LQ.on;try{localStorage.setItem('tidewater-lq',LQ.on?'1':'0')}catch(_){}VDBG.t=0;lqDraw([])}
   if(e.code==='Backquote'&&!e.repeat){G.debug=!G.debug;$('dbgChk').checked=G.debug}
   if(G.debug&&e.code==='KeyM'&&!e.repeat)summonMonster();
   if(G.debug&&e.code==='KeyF'&&!e.repeat){spawnAngler(2);say('Debug: the angler is two rooms away.')}
@@ -2206,7 +2207,7 @@ function netTick(dt){
   NET.sT-=dt;if(NET.sT<=0){NET.sT=1/NETC.sendHz;netSend(playerMsg(),false)}
   NET.scT=(NET.scT||0)-dt;if(NET.scT<=0&&NET.scrOut.length){NET.scT=.2;const q=NET.scrOut;NET.scrOut=[];if(NET.host)for(const v of q)NET.scrAll.push(v);scrSendAll(q)}
   if(NET.host&&NET.live){NET.wTk-=dt;if(NET.wTk<=0){NET.wTk=1/NETC.worldHz;netSend(worldMsg(),false)}}
-  {const nw=performance.now();if(nw-VDBG.t>=1000){VDBG.t=nw;if(VDBG.on||LQ.on||(NET.rT0&&performance.now()-NET.rT0<20000))vdbgSample()}}
+  {const nw=performance.now();if(nw-VDBG.t>=1000){VDBG.t=nw;if(VDBG.on||NET.on||(NET.rT0&&performance.now()-NET.rT0<20000))vdbgSample()}}
   NET.hT-=dt;if(NET.hT<=0){NET.hT=.4;netHud();parHud();const now=performance.now();for(const p of[...NET.peers.values()])if(NET.local&&now-p.seen>NETC.timeout*1000&&p.id!==NET.hostId)netGone(p.id)}
   netAudio(dt)}
 // the loading screen at the start of a dive: the world waits until every crewmate has built the cave and checked in (or 9 s pass)
@@ -2297,7 +2298,7 @@ function caveIR(o){const sr=AC.sampleRate,len=Math.floor(sr*o.sec),b=AC.createBu
 const CAVE_IR={sec:3.4,taps:[[.055,.9],[.083,.55],[.121,.7],[.164,.4],[.212,.5],[.287,.32],[.371,.25],[.48,.16]],tapF:1700,tail:.07,wash:1.6,decay:1.15,f0:1900,f1:380,fall:2.2,swell:.18};
 const SELF_IR={sec:1.5,taps:[[.07,.8],[.112,.45],[.168,.55],[.245,.3],[.34,.2]],tapF:1500,tail:.09,wash:.9,decay:2.6,f0:1500,f1:360,fall:3,swell:.15};
 // the cave: long stone reverb
-function netVerb(){if(_verb)return _verb;const cv=AC.createConvolver();cv.buffer=caveIR(CAVE_IR);const out=AC.createGain();out.gain.value=.9;const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=110;cv.connect(hp).connect(out).connect(AC.destination);_verb=cv;return cv}
+function netVerb(){if(_verb)return _verb;const cv=AC.createConvolver();cv.buffer=caveIR(CAVE_IR);const out=AC.createGain();out.gain.value=.9;const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=110;cv.connect(hp).connect(out);frontOut(out);_verb=cv;return cv}
 // the water: short, dense, muffled
 function netWVerb(){if(_wverb)return _wverb;const cv=AC.createConvolver();cv.buffer=irBuf(.8,4.5,.12,.004);const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=650;lp.Q.value=2;const out=AC.createGain();out.gain.value=1.1;cv.connect(lp).connect(out).connect(AC.destination);_wverb=cv;return cv}
 function netChain(p){if(p.ch)return p.ch.nodes;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=16000;lp.Q.value=.8;
@@ -2309,18 +2310,27 @@ const _nv=new THREE.Vector3(),_bfsN={};
 function setPos(n,x,y,z){if(n.positionX){n.positionX.value=x;n.positionY.value=y;n.positionZ.value=z}else n.setPosition(x,y,z)}
 // how far out of the cave a spot is: 0 inside, 1 out by the boat
 function oFAt(x,z){if(!MOUTH)return 0;loc(x,z);if(LU>=30||Math.abs(LV)>=16)return 0;const dIn=LU>-1?-LU:-LU+(Math.max(-LU,oDistAt(x,z))+LU)*clamp((-1-LU)/2,0,1),t=clamp((9-dIn)/8,0,1);return t*t*(3-2*t)}
+// the cave's answer comes back from in front of you: the reverb's left and right halves are each placed with HRTF a few metres
+// ahead, out to either side of where you look (a plain stereo reverb sits around and behind your head). A little presence near 3 kHz
+// helps too: the ear hears sounds from behind as duller, because the back of the ear shades the highs.
+const FRONT={d:3,ang:.55,list:[]};
+function frontOut(node){const pk=AC.createBiquadFilter();pk.type='peaking';pk.frequency.value=3200;pk.Q.value=.9;pk.gain.value=3;const sp=AC.createChannelSplitter(2);node.connect(pk).connect(sp);
+  for(const [i,side] of[[0,-1],[1,1]]){const p=AC.createPanner();p.panningModel='HRTF';p.distanceModel='linear';p.rolloffFactor=0;p.maxDistance=1e4;sp.connect(p,i);p.connect(AC.destination);FRONT.list.push({p,side})}}
+function frontTick(cp,fw){if(!FRONT.list.length)return;let fx=fw.x,fz=fw.z;const l=Math.hypot(fx,fz)||1;fx/=l;fz/=l;
+  for(const o of FRONT.list){const a=o.side*FRONT.ang,c=Math.cos(a),sn=Math.sin(a);setPos(o.p,cp.x+(fx*c-fz*sn)*FRONT.d,cp.y,cp.z+(fz*c+fx*sn)*FRONT.d)}}
 // your own voice: you hear the space answer you back (the echo only, never your dry voice)
 const SELF={src:null,track:null,g:null,wg:null,on:true};
 function selfEcho(inCave,lUnder){const t=micTrack();if(!AC||!t)return;
   if(SELF.track!==t){if(SELF.src)try{SELF.src.disconnect()}catch(e){}SELF.track=t;SELF.src=AC.createMediaStreamSource(new MediaStream([t]));
     const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=220;const dl=AC.createDelay(.5);dl.delayTime.value=.01;
-    if(!SELF.g){SELF.g=AC.createGain();SELF.wg=AC.createGain();SELF.g.gain.value=SELF.wg.gain.value=0;const cv=AC.createConvolver();cv.buffer=caveIR(SELF_IR);const hp2=AC.createBiquadFilter();hp2.type='highpass';hp2.frequency.value=160;const lp2=AC.createBiquadFilter();lp2.type='lowpass';lp2.frequency.value=2400;SELF.g.connect(cv);cv.connect(hp2).connect(lp2).connect(AC.destination);SELF.wg.connect(netWVerb())}
+    if(!SELF.g){SELF.g=AC.createGain();SELF.wg=AC.createGain();SELF.g.gain.value=SELF.wg.gain.value=0;const cv=AC.createConvolver();cv.buffer=caveIR(SELF_IR);const hp2=AC.createBiquadFilter();hp2.type='highpass';hp2.frequency.value=160;const lp2=AC.createBiquadFilter();lp2.type='lowpass';lp2.frequency.value=3800;SELF.g.connect(cv);cv.connect(hp2).connect(lp2);frontOut(lp2);SELF.wg.connect(netWVerb())}
     SELF.src.connect(hp).connect(dl);dl.connect(SELF.g);dl.connect(SELF.wg)}
   const on=SELF.on&&inCave&&G.phase==='play'&&!NET.muted&&!DEATH.on,now=AC.currentTime;
   SELF.g.gain.setTargetAtTime(on&&!lUnder?VOX.selfEcho*(1-G.oF):0,now,.15);SELF.wg.gain.setTargetAtTime(on&&lUnder?VOX.selfEcho*.8:0,now,.15)}
 function netAudio(dt){if(!AC)return;const L=AC.listener,cp=camera.position;camera.getWorldDirection(_nv);
   if(L.positionX){L.positionX.value=cp.x;L.positionY.value=cp.y;L.positionZ.value=cp.z;L.forwardX.value=_nv.x;L.forwardY.value=_nv.y;L.forwardZ.value=_nv.z;L.upX.value=0;L.upY.value=1;L.upZ.value=0}
   else{L.setPosition(cp.x,cp.y,cp.z);L.setOrientation(_nv.x,_nv.y,_nv.z,0,1,0)}
+  frontTick(cp,_nv);
   const now=AC.currentTime,inCave=(G.phase==='play'||G.phase==='paused')&&M,lUnder=camY<G.level-.02&&G.phase==='play',myCell=M?cellOf(P.x,P.z):-1;
   selfEcho(inCave,lUnder);
   for(const p of NET.peers.values()){const c=p.ch;if(!c)continue;const s=p.st;let f=16000,gain=1,send=0,ws=0,lf=0,lt=0;
@@ -2405,16 +2415,16 @@ async function vdbgSample(){const R=NET.room,now=performance.now(),rows=[];
   VDBG.rows=rows;VDBG.head='audio '+(AC?AC.state:'none')+(R?' · playback '+(R.canPlaybackAudio?'ok':'BLOCKED')+' · '+R.state:NET.local?' · local test':'')+(NET.loading?' · loading':'')+' · round '+NET.round;
   const f=v=>v==null?'-':typeof v==='number'?(Math.abs(v)<10?v.toFixed(2):Math.round(v)):v;
   if(NET.rT0&&now-NET.rT0<20000&&G.phase!=='menu')for(const r of rows)vlog(r.n+' trk '+f(r.trk)+(r.mu?' MUTED':'')+' in '+f(r.kbs)+'kB/s conceal '+f(r.conc)+'% buf '+f(r.buf)+'ms gain '+f(r.g)+' f '+f(r.f)+' los '+r.los+' r '+r.r+'/'+NET.round+' a '+r.a+' age '+r.age+'ms · '+VDBG.head,true)
-  vdbgDraw();if(LQ.on&&NET.on){await lqMe();lqTick(rows)}else lqDraw([])}
+  vdbgDraw();if(NET.on){await lqMe();lqTick(rows)}else lqDraw([])}
 function vdbgDraw(){if(!VDBG.el){VDBG.el=document.createElement('pre');VDBG.el.style.cssText='position:fixed;left:8px;top:8px;z-index:60;margin:0;padding:6px 8px;background:rgba(0,0,0,.72);color:#e8d9b0;font:12px/1.35 monospace;pointer-events:none;white-space:pre;max-width:70vw';document.body.append(VDBG.el)}
   VDBG.el.hidden=!VDBG.on;if(!VDBG.on)return;const f=(v,d)=>v==null?'-':v.toFixed(d);
   VDBG.el.textContent='VOICE CHECK (F8)  '+(VDBG.head||'')+'\n'+(VDBG.rows.length?VDBG.rows.map(r=>r.n.padEnd(12).slice(0,12)+(r.trk?r.mu?' MUTED ':' track ':' NO TRACK')+' in '+f(r.kbs,1)+' kB/s  lost '+(r.loss??'-')+'  conceal '+f(r.conc,0)+'%  buf '+f(r.buf,0)+' ms  gain '+f(r.g,2)+'  muffle '+(r.f==null?'-':Math.round(r.f))+' Hz  '+(r.los?'clear':'walls '+r.cells)+'  dive '+r.r+(r.a?' in':' out')+'  last '+r.age+' ms').join('\n'):'no crewmates')+'\n'+VDBG.log.slice(-6).join('\n')}
-// ---------- voice link readout (top right, in the lobby and the dive; F9 hides it) ----------
+// ---------- voice link readout (top right, in the lobby and the dive; hidden until F9) ----------
 // Once a second: can you reach the voice server (ping), is your own voice getting out (up kB/s, the loss the server reports back),
 // and for each crewmate, is their voice reaching you: LiveKit's own rating, packets lost, gaps the browser had to patch over,
 // jitter and delay, and how loud the game itself lets them be (distance, walls, water, the lost). The strip is the last 40 s,
-// one block a second, newest on the right, so a drop you hear can be matched to a colour: was it the network or the cave?
-const LQ={on:true,el:null,hist:new Map(),st:new Map(),me:null,mePrev:null,drops:{net:0,game:0},rec:0,N:40};
+// one block a second, newest on the right. Hidden until F9, but it keeps sampling, so the strip has history when you open it, so a drop you hear can be matched to a colour: was it the network or the cave?
+const LQ={on:false,rows:[],el:null,hist:new Map(),st:new Map(),me:null,mePrev:null,drops:{net:0,game:0},rec:0,N:40};
 const LQC={ok:['#7fbf6a','voice ok'],quiet:['#4a443a','quiet'],chop:['#ffb070','choppy'],drop:['#ff3b24','dropped'],game:['#5f86c4','game turned down'],none:['#6a1e12','no voice track']};
 const LQQ={excellent:4,good:3,poor:1,lost:0,unknown:-1};
 function lqQual(id){const R=NET.room;if(!R)return'';const p=id?R.remoteParticipants.get(id):R.localParticipant;return p&&p.connectionQuality||'unknown'}
@@ -2444,7 +2454,7 @@ function lqTick(rows){if(!NET.on){LQ.hist.clear();LQ.st.clear();return}
     LQ.st.set(r.id,s)}
   for(const id of[...LQ.hist.keys()])if(!NET.peers.has(id)){LQ.hist.delete(id);LQ.st.delete(id)}
   lqDraw(rows)}
-function lqDraw(rows){if(!LQ.el)LQ.el=$('lq');const el=LQ.el,show=LQ.on&&NET.on;el.hidden=!show;lqPrompt();if(!show)return;
+function lqDraw(rows){LQ.rows=rows;if(!LQ.el)LQ.el=$('lq');const el=LQ.el,show=LQ.on&&NET.on;el.hidden=!show;lqPrompt();if(!show)return;
   const R=NET.room,me=LQ.me,f=(v,d=0)=>v==null?'-':v.toFixed(d),pc=v=>v==null?'-':Math.round(v)+'%';
   const bars=q=>{const n=LQQ[q]??-1;let s='<span class="lqb">';for(let i=0;i<4;i++)s+='<b class="'+(i<n?n>=3?'g':n>=1?'a':'r':'')+'"></b>';return s+'</span><span class="lqw '+(n>=3?'g':n>=1?'a':n===0?'r':'')+'">'+(q||'-')+'</span>'};
   let h='<div class="lqh">Voice link <i>F9 hide</i></div>';
@@ -2466,7 +2476,6 @@ function lqDraw(rows){if(!LQ.el)LQ.el=$('lq');const el=LQ.el,show=LQ.on&&NET.on;
 // the key prompts also live top right: keep them under the readout
 function lqPrompt(){const pr=$('prompt');if(LQ.el&&!LQ.el.hidden){const b=LQ.el.getBoundingClientRect().bottom;pr.style.top=Math.max(70,b+16)+'px'}else pr.style.top=''}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-try{if(localStorage.getItem('tidewater-lq')==='0')LQ.on=false}catch(e){}
 // ---------- the parrot ----------
 // It rides on one diver's shoulder (the host's, at the start of each dive). Hold Tab and it stretches over to listen;
 // let go and it flies to the nearest crewmate who isn't right beside you and says it back to them in a parrot's pitch.
