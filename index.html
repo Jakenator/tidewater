@@ -2239,10 +2239,10 @@ function netMute(){NET.muted=!NET.muted;if(NET.room)NET.room.localParticipant.se
 // The delay grows by itself when packets come in lumpy and slowly shrinks back when the line is steady. If the next packet is late
 // they carry on along their last heading for a moment rather than freezing.
 let _ibFr=0;   // frame counter, so a queue shared by the Lamplighter and the angler only steps once a frame
-const SMOOTH={min:60,max:350,pad:25,extrap:100,snap:4};
+const SMOOTH={min:60,max:350,pad:25,monPad:0,extrap:100,snap:4};
 // min/max: bounds on the delay (ms). pad: added to the packet gap plus their worst recent lateness. extrap: how long (ms) to keep
-// moving past the newest packet before standing still. snap: a jump bigger than this (m) between packets is a teleport, not a walk.
-function ibNew(){return{buf:[],off:null,offs:[],late:0,gap:66,delay:120,lastT:0,a:null,b:null,f:0}}
+// moving past the newest packet before standing still. monPad: the monsters' pad (their paths are steadier, so less margin). snap: a jump bigger than this (m) between packets is a teleport, not a walk.
+function ibNew(pad){return{buf:[],off:null,offs:[],late:0,gap:66,delay:120,lastT:0,a:null,b:null,f:0,pad:pad==null?SMOOTH.pad:pad}}
 function ibPush(b,m){const now=performance.now(),t=m.ts!=null?m.ts:now,L=b.buf;m._t=t;
   if(L.length&&t<=L[L.length-1]._t){if(L.some(x=>x._t===t))return;let i=L.length;while(i>0&&L[i-1]._t>t)i--;L.splice(i,0,m)}
   else{if(b.lastT)b.gap+=(clamp(t-b.lastT,5,500)-b.gap)*.1;b.lastT=t;L.push(m)}
@@ -2251,7 +2251,7 @@ function ibPush(b,m){const now=performance.now(),t=m.ts!=null?m.ts:now,L=b.buf;m
   const o=now-t;b.offs.push(now,o);while(b.offs.length>2&&now-b.offs[0]>5000)b.offs.splice(0,2);let lo=1e15;for(let i=1;i<b.offs.length;i+=2)if(b.offs[i]<lo)lo=b.offs[i];
   b.off=b.off==null?lo:b.off+(lo-b.off)*.2;const late=Math.max(0,o-b.off);b.late+=(late-b.late)*(late>b.late?.15:.03)}
 function ibStep(b,dt){const L=b.buf;if(!L.length||b.fr===_ibFr)return;b.fr=_ibFr;
-  const want=clamp(b.gap+b.late+SMOOTH.pad,SMOOTH.min,SMOOTH.max);b.delay+=(want-b.delay)*Math.min(1,dt*(want>b.delay?3:.3));
+  const want=clamp(b.gap+b.late+b.pad,SMOOTH.min,SMOOTH.max);b.delay+=(want-b.delay)*Math.min(1,dt*(want>b.delay?3:.3));
   const rt=performance.now()-b.off-b.delay;let i=0;while(i<L.length-1&&L[i+1]._t<=rt)i++;if(i>1){L.splice(0,i-1);i=1}
   const a=L[i],c=L[i+1];
   if(c&&rt>=a._t){b.a=a;b.b=c;b.f=clamp((rt-a._t)/Math.max(1,c._t-a._t),0,1)}
@@ -2304,8 +2304,10 @@ function netRecv(data,from,name){let m;try{m=JSON.parse(data)}catch(e){return}if
     case 'bye':if(!NET.host&&from===NET.hostId)netHostGone();break;
     case 'host':if(!NET.host){NET.hostId=from;NET.cave=m.cave||''}break;
     case 'start':if(!NET.host)netStartClient(m,from);break;
-    case 'w':if(!NET.host&&from===NET.hostId&&m.r===NET.round){NET.wT=m.t;NET.wAt=performance.now();NET.mon=m.m;NET.ang=m.a;ibPush(NET.wib||(NET.wib=ibNew()),m)}break;
-    case 'kill':if(!NET.host&&from===NET.hostId)netKilled(m.kind);break;
+    case 'w':if(!NET.host&&from===NET.hostId&&m.r===NET.round){NET.wT=m.t;NET.wAt=performance.now();NET.mon=m.m;NET.ang=m.a;ibPush(NET.wib||(NET.wib=ibNew(SMOOTH.monPad)),m)}break;
+    case 'kill':if(!NET.host&&from===NET.hostId){NET.kp=null;netKilled(m.kind)}break;
+    case 'kp':if(!NET.host&&from===NET.hostId)NET.kp={kind:m.kind,at:performance.now(),sent:NET.kp&&NET.kp.kind===m.kind?NET.kp.sent:0};break;
+    case 'hit':if(NET.host&&p.kp&&p.kp.kind===m.kind&&T-p.kp.last<KILLC.hold)p.kp.ok=true;break;
     case 'creq':if(NET.host)hostChest(m.q,from);break;
     case 'chest':if(!NET.host&&from===NET.hostId)chestApply(m.c);break;
     case 'pa':clipRecv(m,from);break;
@@ -2349,7 +2351,7 @@ function worldMsg(){const m=MON.ready?{v:MON.obj.visible?1:0,x:r3(MON.x),z:r3(MO
   return{k:'w',ts:Math.round(performance.now()),t:r3(G.t),r:NET.round,m,a:{on:ANG.on?1:0,x:r3(ANG.x),z:r3(ANG.z),yaw:r3(ANG.yaw),st:ANG.state,red:r3(ANG.red),cT:r3(ANG.cT||0),sp:r3(ANG.spd||0),hd:r3(ANG.heard||0),hr:r3(ANG.hearR||0)}}}
 function netTick(dt){
   if(G.phase==='play')G.sn=surfaceNoise();
-  voUpdate(dt);parTick(dt);netLoadTick();
+  voUpdate(dt);parTick(dt);netLoadTick();netHitCheck();
   // the tide clock follows the host's
   if(!NET.host&&NET.wAt&&(G.phase==='play'||G.phase==='paused')&&!DEATH.on&&!GRAB.on){const tgt=NET.wT+(performance.now()-NET.wAt)/1000,e=tgt-G.t;if(Math.abs(e)>1.5)G.t=tgt;else G.t+=e*Math.min(1,dt*2)}
   NET.sT-=dt;if(NET.sT<=0){NET.sT=1/NETC.sendHz;netSend(playerMsg(),false)}
@@ -2358,6 +2360,13 @@ function netTick(dt){
   {const nw=performance.now();if(nw-VDBG.t>=1000){VDBG.t=nw;if(VDBG.on||NET.on||(NET.rT0&&performance.now()-NET.rT0<20000))vdbgSample()}}
   NET.hT-=dt;if(NET.hT<=0){NET.hT=.4;netHud();parHud();const now=performance.now();for(const p of[...NET.peers.values()])if(NET.local&&now-p.seen>NETC.timeout*1000&&p.id!==NET.hostId)netGone(p.id)}
   netAudio(dt)}
+// a crewmate: the host says its monster is touching us. Say yes once it reaches us here, where we draw it.
+function netHitCheck(){const o=NET.kp;if(!o||NET.host)return;const now=performance.now();if(now-o.at>400||G.phase!=='play'||GRAB.on||DEATH.on){NET.kp=null;return}
+  const sl=KILLC.slack;let hit=false;
+  if(o.kind==='grab')hit=MON.obj.visible&&Math.hypot(P.x-MON.x,P.z-MON.z)<MC.grab+sl;
+  else if(o.kind==='drown')hit=MON.obj.visible&&Math.hypot(P.x-MON.x,P.z-MON.z)<SITC.reach+sl;
+  else if(o.kind==='chomp'&&ANG.on){const S=ANGC.S,hx=ANG.x+Math.sin(ANG.yaw)*.85*S,hz=ANG.z+Math.cos(ANG.yaw)*.85*S;hit=Math.hypot(P.x-hx,P.z-hz)<.8+sl||Math.hypot(P.x-ANG.x,P.z-ANG.z)<.95+sl}
+  if(hit&&now-o.sent>120){o.sent=now;netSend({k:'hit',kind:o.kind},true,[NET.hostId])}}
 // the loading screen at the start of a dive: the world waits until every crewmate has built the cave and checked in (or 9 s pass)
 function netLoadTick(){const L=NET.loading;if(!L)return;const now=performance.now();let n=1,ok=1;
   for(const p of NET.peers.values()){if(now-p.seen>NETC.timeout*1000)continue;n++;if(p.st&&p.st.r===NET.round&&p.st.a)ok++}
@@ -2376,11 +2385,24 @@ function netPick(x,z){let best=null,bd=1e9;
 const _sv={};
 function netSwapIn(p){if(!p)return false;const s=p.st;
   Object.assign(_sv,{x:P.x,z:P.z,y:camY,n:G.noise,c:G.crouchOn,vx:G.velX,vz:G.velZ,l:HS.raise,m:G.mode,s:G.spdNow,ex:EYEV.x,ey:EYEV.y,ez:EYEV.z});
-  P.x=s.x;P.z=s.z;camY=s.y;G.noise=s.n||0;G.crouchOn=!!s.c;G.velX=s.vx||0;G.velZ=s.vz||0;HS.raise=s.l||0;G.mode=s.m||'stand';G.spdNow=s.s||0;EYEV.set(s.x,s.y,s.z);NET.tgt=p;return true}
+  P.x=s.x;P.z=s.z;netLead(p);camY=s.y;G.noise=s.n||0;G.crouchOn=!!s.c;G.velX=s.vx||0;G.velZ=s.vz||0;HS.raise=s.l||0;G.mode=s.m||'stand';G.spdNow=s.s||0;EYEV.set(s.x,s.y,s.z);NET.tgt=p;return true}
+// their last packet is a little old by the time the monsters think: move them on by their speed to where they likely are now
+// (packet age plus a guessed 50 ms trip, at most a quarter second), unless that would put them in rock
+function netLead(p){const s=p.st,t=Math.min(.25,(performance.now()-p.seen)/1000+.05),x=s.x+(s.vx||0)*t,z=s.z+(s.vz||0)*t;if(clearance(x,z,.25)>=0){P.x=x;P.z=z}}
 function netSwapOut(){const v=_sv;P.x=v.x;P.z=v.z;camY=v.y;G.noise=v.n;G.crouchOn=v.c;G.velX=v.vx;G.velZ=v.vz;HS.raise=v.l;G.mode=v.m;G.spdNow=v.s;EYEV.set(v.ex,v.ey,v.ez);NET.tgt=null}
 function netLookDir(v){const p=NET.tgt;if(p){const s=p.st,cp=Math.cos(s.p||0);return v.set(-Math.sin(s.yaw||0)*cp,Math.sin(s.p||0),-Math.cos(s.yaw||0)*cp)}return camera.getWorldDirection(v)}
 // true if the kill went to a crewmate (or to nobody), so the local one must not run
-function netKill(kind){const p=NET.tgt;if(!p)return false;if(p===NET.none)return true;p.dyingT=T;netSend({k:'kill',kind},true,[p.id]);
+// Fair hits: the host's monster only *offers* a kill on a crewmate ('kp', resent while it's touching them). Their own game says yes
+// ('hit') once the monster reaches them on their screen, which draws it a moment in the past, so they are never caught by a monster
+// that still looks a stride away. The host then plays the kill for everyone. If their screen never agrees (a frozen tab, a dropped
+// line) the host's word stands after KILLC.backstop seconds of touching.
+const KILLC={backstop:.8,slack:.3,hold:.3};
+// backstop: seconds of touching before the host decides alone. slack: extra reach (m) allowed on the victim's screen.
+// hold: an offer lapses this long (s) after the host's monster stops touching them.
+function netKill(kind){const p=NET.tgt;if(!p)return false;if(p===NET.none)return true;
+  const o=p.kp;if(!o||o.kind!==kind||T-o.last>KILLC.hold){p.kp={kind,t0:T,last:T,sent:-1,ok:false}}else o.last=T;const k=p.kp;
+  if(!k.ok&&T-k.t0<KILLC.backstop){if(T-k.sent>.1){k.sent=T;netSend({k:'kp',kind},false,[p.id])}return true}
+  p.kp=null;p.dyingT=T;netSend({k:'kill',kind},true,[p.id]);
   if(kind==='grab'){setState('grab');MON.rg=true;MON.spd=0;MON.grabT=0;MON.yaw=MON.want=Math.atan2(P.x-MON.x,P.z-MON.z);monPlay('Idle',.15)}
   else if(kind==='chomp'){ANG.state='chomp';ANG.cT=0;ANG.red=1;ANG.rc=true;ANG.yaw=Math.atan2(P.x-ANG.x,P.z-ANG.z)}
   return true}
