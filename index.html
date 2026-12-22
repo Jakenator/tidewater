@@ -2067,7 +2067,7 @@ $('resume').addEventListener('click',e=>{e.stopPropagation();audioOn();lock()});
 let pauseCtl=false;const isCtl=e=>!!e.target.closest('button,label,input,select');
 $('pause').addEventListener('pointerdown',e=>{pauseCtl=isCtl(e)});
 $('pause').addEventListener('click',e=>{if(pauseCtl||isCtl(e))return;lock()});
-function toMenu(){NET.live=false;G.phase='menu';$('lobby').hidden=true;GRAB.on=GRAB.show=false;$('pause').hidden=true;$('end').hidden=true;$('hud').hidden=true;$('menu').hidden=false;sound(0,400);if(document.pointerLockElement)document.exitPointerLock();setSeg('sizeSeg',G.cfg.N);setSeg('cxSeg',G.cfg.cx);setSeg('shapeSeg',G.cfg.shape??1);setSeg('formSeg',G.cfg.form??1);$('seed').value=G.cfg.seed;menuPreview();if(NET.on)showLobby();else showScr('sMain')}
+function toMenu(){if(NET.on&&NET.host&&NET.live)netSend({k:'end',r:NET.round},true);NET.live=false;G.phase='menu';$('lobby').hidden=true;GRAB.on=GRAB.show=false;$('pause').hidden=true;$('end').hidden=true;$('hud').hidden=true;$('menu').hidden=false;sound(0,400);if(document.pointerLockElement)document.exitPointerLock();setSeg('sizeSeg',G.cfg.N);setSeg('cxSeg',G.cfg.cx);setSeg('shapeSeg',G.cfg.shape??1);setSeg('formSeg',G.cfg.form??1);$('seed').value=G.cfg.seed;menuPreview();if(NET.on)showLobby();else showScr('sMain')}
 $('quit').addEventListener('click',e=>{e.stopPropagation();if(NET.on)netLeave(NET.host?'You left, and the crew ended with you.':'You left the crew.');toMenu()});
 $('noLockBtn').addEventListener('click',e=>{e.stopPropagation();noLock=true;$('lockNote').hidden=true;audioOn();resume()});
 $('toMenu').addEventListener('click',toMenu);
@@ -2306,6 +2306,7 @@ function netRecv(data,from,name){let m;try{m=JSON.parse(data)}catch(e){return}if
     case 'bye':if(!NET.host&&from===NET.hostId)netHostGone();break;
     case 'host':if(!NET.host){NET.hostId=from;NET.cave=m.cave||''}break;
     case 'start':if(!NET.host)netStartClient(m,from);break;
+    case 'end':if(!NET.host&&from===NET.hostId&&m.r===NET.round)netDiveOver();break;
     case 'w':if(!NET.host&&from===NET.hostId&&m.r===NET.round){NET.wT=m.t;NET.wAt=performance.now();NET.mon=m.m;NET.ang=m.a;ibPush(NET.wib||(NET.wib=ibNew(SMOOTH.monPad)),m)}break;
     case 'kill':if(!NET.host&&from===NET.hostId){NET.kp=null;netKilled(m.kind)}break;
     case 'kp':if(!NET.host&&from===NET.hostId)NET.kp={kind:m.kind,at:performance.now(),sent:NET.kp&&NET.kp.kind===m.kind?NET.kp.sent:0};break;
@@ -2333,17 +2334,20 @@ function scrPlay(p){const Q=p.scrQ;if(!Q||!Q.length)return;const now=performance
 function scrSendAll(q,to,ts){for(let i=0;i<q.length;i+=1200){const o={k:'s',r:NET.round,q:q.slice(i,i+1200)};if(ts)o.ts=ts.slice(i/10,(i+1200)/10);netSend(o,true,to)}}
 function netStartMsg(){return{k:'start',cfg:G.cfg,t:G.t,r:NET.round,c:NET.chest,ph:PAR.st==='fly'?PAR.to:PAR.h}}
 // called from startGame()
-function netOnStart(){if(!NET.on)return;const t0=performance.now();NET.rT0=t0;NET.peers.forEach(p=>{if(p.ch){p.ch.occT=0;p.ch.los=true;p.ch.cells=0}});NET.loading={min:t0+1500,until:t0+9000};$('netLoad').hidden=false;$('netLoadP').textContent='Lighting the lanterns…';NET.ready=false;$('lobby').hidden=true;NET.scrOut=[];NET.scrT=[];NET.scrAll=[];NET.peers.forEach(p=>p.scrQ=null);NET.mon=NET.ang=null;NET.wib=null;NET.wAt=0;NET.loaded=false;NET.tgt=null;
+function netOnStart(){if(!NET.on)return;const t0=performance.now();NET.rT0=t0;NET.peers.forEach(p=>{if(p.ch){p.ch.occT=0;p.ch.los=true;p.ch.cells=0}});NET.loading={min:t0+1500,until:t0+9000};$('netLoad').hidden=false;$('netLoadP').textContent='Lighting the lanterns…';NET.ready=false;$('lobby').hidden=true;NET.scrOut=[];NET.scrT=[];NET.scrAll=[];NET.peers.forEach(p=>p.scrQ=null);NET.mon=NET.ang=null;NET.wib=null;NET.wAt=0;NET.loaded=false;NET.over=false;NET.tgt=null;
   if(NET.host){NET.round++;NET.live=true;NET.chest={h:null,ld:0,mv:0};NET.peers.forEach(p=>p.dyingT=0);parReset(NET.id);netSend(netStartMsg(),true)}
   $('netEnd').textContent=''}
 function netStartClient(m,from){NET.hostId=from;NET.round=m.r;audioOn();startGame(m.cfg,false);G.t=m.t;NET.wT=m.t;NET.wAt=performance.now();
   parReset(m.ph||from);$('seed').value=m.cfg.seed;if(m.c&&(m.c.mv||m.c.h||m.c.ld))chestApply(m.c);else NET.chest=m.c||{h:null,ld:0,mv:0};
   pause();say('Your crew is going in. Click to join them.')}
+// the host went back to the lobby mid-dive: nobody is left to run the monsters and the tide, so the dive ends for everyone
+function netDiveOver(){if(NET.loaded||NET.over)return;NET.over=true;NET.loading=null;$('netLoad').hidden=true;NET.kp=null;
+  if(G.phase==='play'||G.phase==='paused'){$('pause').hidden=true;endGame(false,'The host ended the dive')}else if(G.phase==='end')netOnEnd(false)}
 function netOnEnd(won){if(!NET.on)return;
   if(NET.host){if(won)NET.live=false;
     // the round goes on for the others: free the monsters from the host's own death
     if(MON.state==='grab'&&!MON.rg)toStalk();if(MON.state==='drown'){setState('sit');MON.sitT=SITC.sitTime}if(ANG.state==='chomp'&&!ANG.rc){ANG.state='patrol';angPickPatrol()}}
-  $('netEnd').textContent=won?'':NET.host?'Your crew is still down there. You can listen in, or start a new dive for everyone.':'Your crew is still down there. You can listen in until the host starts the next dive.'}
+  $('netEnd').textContent=won?'':NET.over?'The host went back to the lobby, so the dive is over for everyone. Meet them there for the next one.':NET.host?'Your crew is still down there. You can listen in, or start a new dive. Going back to the lobby ends this dive for everyone.':'Your crew is still down there. You can listen in until the host starts the next dive.'}
 function netKilled(kind){if(G.phase==='paused'){G.phase='play';$('pause').hidden=true}if(G.phase!=='play'||GRAB.on||DEATH.on)return;
   if(kind==='grab')startGrab();else if(kind==='drown')startDrown();else startChomp()}
 function playerMsg(){const a=G.phase==='play'||G.phase==='paused'?1:0;
@@ -2431,7 +2435,7 @@ function angFromNet(dt){const ib=NET.wib,s0=NET.ang;if(!s0||!s0.on||!ib||!ib.buf
 
 // ---------- the chest belongs to the host ----------
 function netChestReq(q){if(NET.host)hostChest(q,NET.id);else netSend({k:'creq',q},true)}
-function hostChest(q,from){const c=NET.chest;
+function hostChest(q,from){if(!NET.live)return;const c=NET.chest;
   if(q.k==='pick'){if(c.h||c.ld)return;c.h=from;c.mv=1}
   else if(q.k==='drop'){if(c.h!==from)return;c.h=null;c.x=q.x;c.z=q.z;c.y=q.y;c.yaw=q.yaw}
   else if(q.k==='load'){if(c.h!==from)return;c.ld=1;c.h=null;NET.live=false;netSend(worldMsg(),true)}
