@@ -4,7 +4,7 @@
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 
 const clean = (s, max) => String(s || '').replace(/[^\w\- ]/g, '').trim().slice(0, max);
-const MAX_CREW = 8; // keep in step with NETC.max in index.html
+const MAX_CREW = 8; // the only place the crew size limit is set
 
 export default async function handler(req, res) {
   const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;

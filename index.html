@@ -322,8 +322,8 @@ button,input{font:inherit;font-size:22px;color:var(--ink)}
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/livekit-client.umd.js"></script>
 <script>
 {
@@ -333,11 +333,7 @@ const B=2,CEIL=3.6,EYE=1.6,WAIST=1.0,RAD=0.4,AIR=CEIL-0.25;
 const LOWC=2.75,WL=[0,CEIL*1/5,CEIL*2/5,CEIL*3/5,LOWC,CEIL*4/5,CEIL];   // low passages: ceiling height, and wall levels that line up with it
 let LOW=new Uint8Array(1);   // per cell: 0 normal, 1 low section along x, 2 low section along z
 function ceilingAt(x,z){if(!M)return CEIL;const c=cellAt(x,z);if(c<0||!LOW[c])return CEIL;const cx=((c%M.N)+.5)*6,cz=((c/M.N|0)+.5)*6;return Math.abs(LOW[c]===1?x-cx:z-cz)<1?LOWC:CEIL}
-const NAMES=['Dead end','Straight','Corner','T junction','Crossroads','Room'];
-const BASE=[1,5,3,14,15,0];
 const CHALK='#ebe6d8',HOT='#ff7b2e',SEA='#7fd3c6';
-const rot1=m=>((m<<1)|(m>>3))&15;
-const rotN=(m,r)=>{for(let i=0;i<r;i++)m=rot1(m);return m};
 const pc=m=>(m&1)+(m>>1&1)+(m>>2&1)+(m>>3&1);
 const typeOf=m=>{const p=pc(m);return p===1?0:p===2?((m===5||m===10)?1:2):p===3?3:4};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -571,11 +567,9 @@ const texFloor=canvasTex(64,(g,s)=>{g.fillStyle='#3d3934';g.fillRect(0,0,s,s);
   const cs=['#57514a','#2f2c29','#6a645b','#46423d'];for(let i=0;i<260;i++){g.fillStyle=cs[Math.floor(sr()*cs.length)];g.fillRect(Math.floor(sr()*s),Math.floor(sr()*s),1+Math.floor(sr()*3),1+Math.floor(sr()*2))}});
 const texWater=canvasTex(64,(g,s)=>{g.fillStyle='#4d8a84';g.fillRect(0,0,s,s);for(let i=0;i<90;i++){g.fillStyle=sr()<.5?'#6fb3aa':'#2f625e';g.fillRect(Math.floor(sr()*s),Math.floor(sr()*s),2+Math.floor(sr()*8),1)}});
 texWater.generateMipmaps=true;texWater.minFilter=THREE.NearestMipmapLinearFilter;
-const texX=canvasTex(64,(g,s)=>{g.clearRect(0,0,s,s);g.strokeStyle='rgba(240,236,224,.85)';g.lineWidth=7;g.lineCap='round';g.beginPath();g.moveTo(14,12);g.lineTo(50,52);g.moveTo(52,14);g.lineTo(12,50);g.stroke()});
 const matRock=new THREE.MeshPhongMaterial({map:texRock,color:0x9c9284,shininess:8,specular:0x161412});
 const matFloor=new THREE.MeshPhongMaterial({map:texFloor,color:0xa29a8e,shininess:42,specular:0x2e2e2a});
 const matWater=new THREE.MeshPhongMaterial({map:texWater,color:0x7fb7ae,specular:0x9bbcb8,shininess:90,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false});
-const matWood=new THREE.MeshPhongMaterial({color:0x6b4a2b,shininess:4});
 matRock.shadowSide=matFloor.shadowSide=THREE.FrontSide;
 
 function h3(x,y,z,s){let h=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(z,1274126177)+Math.imul(s,2246822519))|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return(h>>>0)/4294967296}
@@ -676,9 +670,11 @@ const SKYTEX=(()=>{const c=document.createElement('canvas');c.width=c.height=40;
   gr.addColorStop(0,'#5a73a8');gr.addColorStop(.4,'#26365e');gr.addColorStop(1,'#0e1630');g.fillStyle=gr;g.fillRect(0,0,40,40);
   for(let i=0;i<34;i++){const b=Math.random();g.fillStyle=`rgba(${225+b*30|0},${230+b*25|0},255,${(.55+b*.45).toFixed(2)})`;g.fillRect(Math.random()*40|0,Math.random()*40|0,1,1)}
   const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;return t})();
+// free what a discarded part of the scene holds on the graphics card: shapes, instance buffers and lights' shadow maps
+function disposeTree(root){root.traverse(o=>{if(o.geometry&&!o.isSprite)o.geometry.dispose();if(o.isInstancedMesh||o.isLight)o.dispose()})}
 function buildWorld(maze,seedNum,shape){
   NF=shape?makeField(maze,seedNum):null;
-  if(world){scene.remove(world);world.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
+  if(world){scene.remove(world);disposeTree(world)}
   world=new THREE.Group();scene.add(world);scrReset();if(typeof clearRats==='function')clearRats();if(typeof angHide==='function')angHide();
   M=maze;const N=maze.N;GW=N*3;open=new Uint8Array(GW*GW);
   MOUTH=mouthOf(maze);DSEED=seedNum%9973;DAMP=NF?.45:.8;
@@ -764,7 +760,7 @@ function buildWorld(maze,seedNum,shape){
   beam=new THREE.Mesh(new THREE.CylinderGeometry(.8,1.3,CEIL,14,1,true),new THREE.MeshBasicMaterial({color:0xbcd6ff,transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
   beam.position.set(FIN.x,CEIL/2,FIN.z);world.add(beam);
   {// the shaft up through the rock and a patch of night sky at the top
-    const SH=2.5,cg=new THREE.CylinderGeometry(1.45,1.85,SH+.35,14,5,true),pa=cg.attributes.position,rs=rng(seedNum^0x51a7);
+    const SH=2.5,cg=new THREE.CylinderGeometry(1.45,1.85,SH+.35,14,5,true),pa=cg.attributes.position;
     for(let k=0;k<pa.count;k++){const x=pa.getX(k),y=pa.getY(k),z=pa.getZ(k),a=Math.atan2(z,x),j=1+(fbm(a*2.3+seedNum%50,y*.9,1.3,71)-.5)*.25;pa.setXYZ(k,x*j,y,z*j)}
     cg.computeVertexNormals();const ch=new THREE.Mesh(cg,matRock.clone());ch.material.side=THREE.BackSide;ch.position.set(FIN.x,CEIL+(SH-.35)/2,FIN.z);ch.receiveShadow=true;world.add(ch);
     const sky=new THREE.Mesh(new THREE.CircleGeometry(1.75,20),new THREE.MeshBasicMaterial({map:SKYTEX,fog:false}));sky.rotation.x=Math.PI/2;sky.position.set(FIN.x,CEIL+SH-.05,FIN.z);world.add(sky)
@@ -850,7 +846,7 @@ function makeBoat(){const g=new THREE.Group(),L=3.3,W=1.25;g.rotation.order='YXZ
 function makeShip(){const g=new THREE.Group();g.rotation.order='YXZ';
   const B=c=>new THREE.MeshBasicMaterial({color:c}),dark=B(0x06080c),deck=B(0x0b0e14),sail=new THREE.MeshBasicMaterial({color:0x2f3440,side:THREE.DoubleSide}),furl=B(0x1c1f27),win=B(0xffa24e);
   const add=(geo,m,x,y,z,rx,ry,rz)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx||0,ry||0,rz||0);g.add(o);return o};
-  const hull=add(hullGeo(26,7.4,5.2,1.8,14,7),dark,0,3.2,0);
+  add(hullGeo(26,7.4,5.2,1.8,14,7),dark,0,3.2,0);
   add(new THREE.BoxGeometry(6.2,3.2,6),deck,0,5.1,-10.2);add(new THREE.BoxGeometry(6.6,.3,6.4),dark,0,6.8,-10.2);add(new THREE.BoxGeometry(5,1.6,4.6),deck,0,4.5,9.8);
   for(const s of[1,-1]){for(let i=0;i<4;i++)add(new THREE.BoxGeometry(.06,.55,.42),win,s*3.12,5.2,-12.1+i*1.15);for(let i=0;i<6;i++)add(new THREE.BoxGeometry(.06,.32,.32),win,s*3.66,3.0,-5.5+i*2.4)}
   for(let i=0;i<3;i++)add(new THREE.BoxGeometry(.6,.62,.06),win,-1.3+i*1.3,5.2,-13.22);
@@ -862,7 +858,7 @@ function makeShip(){const g=new THREE.Group();g.rotation.order='YXZ';
       if(i===0)add(new THREE.CylinderGeometry(.3,.3,w*.9,5),furl,0,y+.1,z,0,br,Math.PI/2);
       else{const hh=(yds[i-1][0]-f)*h*.92,pg=new THREE.PlaneGeometry(w*.92,hh,6,4),pa=pg.attributes.position;
         for(let k=0;k<pa.count;k++){const px=pa.getX(k)/(w*.46),py=pa.getY(k)/(hh/2);pa.setZ(k,(1-px*px)*(1-.4*py)*.9)}pg.computeVertexNormals();
-        const sl=add(pg,sail,0,y-hh/2,z,0,br,0)}})}
+        add(pg,sail,0,y-hh/2,z,0,br,0)}})}
   add(new THREE.CylinderGeometry(.14,.22,10,5),dark,0,7,16.5,-1.15,0,0);
   const jib=new THREE.BufferGeometry();jib.setAttribute('position',new THREE.Float32BufferAttribute([0,10.6,20.5,0,4.9,13.2,0,19.5,8.6],3));add(jib,sail,0,0,0);
   const gaff=new THREE.BufferGeometry();gaff.setAttribute('position',new THREE.Float32BufferAttribute([0,6.5,-7.4,0,17,-7.4,0,13.5,-14.2,0,6.5,-7.4,0,13.5,-14.2,0,6.6,-14],3));add(gaff,sail,0,0,0);
@@ -1073,7 +1069,8 @@ document.addEventListener('pointerlockerror',lockFailed);
 addEventListener('blur',()=>{keys={};MB.l=MB.r=false;pause()});
 
 addEventListener('keydown',e=>{
-  if(e.code==='Space'||e.code==='Tab'||e.ctrlKey)e.preventDefault();
+  // take over Space, Tab and Ctrl combos only in a dive (and Tab for a lost diver talking to the parrot): menus and text boxes need them
+  if(G.phase==='play'?e.code==='Space'||e.code==='Tab'||e.ctrlKey:e.code==='Tab'&&lostNow())e.preventDefault();
   // the voice checks work in the lobby too
   if(e.code==='F8'&&!e.repeat){e.preventDefault();VDBG.on=!VDBG.on;vdbgDraw()}
   if(e.code==='F9'&&!e.repeat){e.preventDefault();LQ.on=!LQ.on;lqDraw(LQ.rows)}
@@ -1168,7 +1165,9 @@ const MC={
 function monPlay(n,fade){if(MON.cur===n||!MON.acts[n])return;const a=MON.acts[n],f=fade??.35;a.reset().setEffectiveWeight(1).fadeIn(f).play();if(MON.cur&&MON.acts[MON.cur])MON.acts[MON.cur].fadeOut(f);MON.cur=n}
 const cellOf=(x,z)=>{if(!M)return -1;if(MOUTH){loc(x,z);if(inCove(LU,LV))return M.start}const c=cellAt(x,z);return c>=0&&M.foot[c]?c:-1};
 const nbrs=c=>{const N=M.N,o=[];for(let d=0;d<4;d++)if(M.mask[c]>>d&1)o.push(c+DX[d]+DY[d]*N);return o};
-const _bfs={c:-1,D:null};function distTo(c){if(_bfs.c!==c){_bfs.c=c;_bfs.D=bfsFrom(M,c)}return _bfs.D}
+// walking distances from a cell, kept until the cell or the cave changes
+const distCache=()=>{let m=null,c=-1,D=null;return s=>{if(m!==M||c!==s){m=M;c=s;D=bfsFrom(M,s)}return D}};
+const distTo=distCache(),voiceDist=distCache();
 function clearPath(ax,az,bx,bz,r){const dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),n=Math.max(1,Math.ceil(L/.28));for(let i=1;i<=n;i++){const t=i/n;if(hits(ax+dx*t,az+dz*t,r,true))return false}return true}
 function setState(s){if(MON.state!==s){MON.state=s;MON.stT=0;MON.looks=null}}
 // at a fork he usually just picks a way and keeps walking; now and then he stops, looks down each open way, then goes
@@ -1178,7 +1177,7 @@ function monLooks(c,opts,pick){const cc=cellC(c),ang=n=>{const p=cellC(n);return
   MON.looks=opts.filter(n=>n!==pick).sort(()=>Math.random()-.5).map(ang);MON.looks.push(ang(pick));MON.lookT=MJ.lookEach}
 function monLookStep(dt){if(!MON.looks||!MON.looks.length)return false;MON.spd=0;MON.want=MON.looks[0];MON.lookT-=dt;
   if(MON.lookT<=0){MON.looks.shift();MON.lookT=MJ.lookEach*(.8+Math.random()*.4)}return true}
-function monSpawnAt(c){const p=cellC(c);Object.assign(MON,{cell:c,prev:-1,next:c,x:p.x,z:p.z,wait:0,pause:0,state:'stalk',sus:0,lost:0,stT:0,spd:0,y:0,sitT:0,sitK:0,look:0,heard:0,path:[],listen:0,af:0,lastCell:c,trailNext:-1,grabT:0});MON.obj.visible=true;MON.cur='';monPlay('Walk',0);monNext();const t=cellC(MON.next);MON.yaw=MON.want=Math.atan2(t.x-p.x,t.z-p.z);placeMonster()}
+function monSpawnAt(c){const p=cellC(c);Object.assign(MON,{cell:c,prev:-1,next:c,x:p.x,z:p.z,wait:0,pause:0,state:'stalk',sus:0,lost:0,stT:0,spd:0,y:0,sitT:0,sitK:0,look:0,heard:0,path:[],listen:0,af:0,lastCell:c,trailNext:-1,grabT:0,rg:false,looks:null});MON.obj.visible=true;MON.cur='';monPlay('Walk',0);monNext();const t=cellC(MON.next);MON.yaw=MON.want=Math.atan2(t.x-p.x,t.z-p.z);placeMonster()}
 function monNext(){const o=nbrs(MON.cell).filter(n=>n!==MON.prev);MON.next=o.length?o[Math.floor(Math.random()*o.length)]:(MON.prev>=0?MON.prev:MON.cell)}
 function spawnMonster(){if(!MON.ready||!M)return;const D=bfsFrom(M,M.start),N=M.N,min=Math.max(4,Math.floor(M.pathLen*.5));let cs=[];
   for(let c=0;c<N*N;c++)if(c!==M.finish&&D[c]>=min)cs.push(c);if(!cs.length)cs=[M.finish];MON.roarCD=0;monSpawnAt(cs[Math.floor(Math.random()*cs.length)])}
@@ -1302,7 +1301,7 @@ const GT={reach:.36,lift0:.4,lift1:1.05,slam0:1.9,slam1:2.12,cam:2.95,end:4.1};
 const sm=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
 const GRAB={on:false,t:0,dir:new THREE.Vector3(),p:new THREE.Vector3(),p0:new THREE.Vector3(),hL:new THREE.Vector3(),hR:new THREE.Vector3(),hm:new THREE.Vector3(),lan:new THREE.Vector3(),lanV:0,lanR:0,caught:false,hit:false,yaw0:0,cam0:new THREE.Vector3(),look0:new THREE.Vector3(),orbit:0};
 const dropLan=ME.lan.clone(true);dropLan.visible=false;scene.add(dropLan);
-function startGrab(){if(CHEST.held)chestDrop(false);setState('grab');MON.spd=0;MON.grabT=0;const g=GRAB;g.on=true;g.show=true;g.t=0;g.caught=g.hit=false;MB.l=MB.r=false;
+function startGrab(){if(CHEST.held)chestDrop(false);setState('grab');MON.rg=false;MON.spd=0;MON.grabT=0;const g=GRAB;g.on=true;g.show=true;g.t=0;g.caught=g.hit=false;MB.l=MB.r=false;
   g.dir.set(P.x-MON.x,0,P.z-MON.z);if(g.dir.lengthSq()<1e-4)g.dir.set(Math.sin(MON.yaw),0,Math.cos(MON.yaw));g.dir.normalize();
   MON.yaw=MON.want=Math.atan2(g.dir.x,g.dir.z);g.p0.set(P.x,0,P.z);g.p.copy(g.p0);g.yaw0=Math.atan2(-g.dir.x,-g.dir.z);
   (G.view==='tp'?ME.glass:glass).getWorldPosition(g.lan);g.lanV=1.2;g.lanR=0;g.cam0.copy(camera.position);camera.getWorldDirection(g.look0);
@@ -1327,7 +1326,7 @@ function grabUpdate(dt){const g=GRAB;g.t+=dt;MON.grabT=g.t;const t=g.t;MON.rf=Ma
   if(t>=GT.end&&G.phase==='play'){g.on=false;endGame(false,'The Lamplighter took you')}}
 const _gv=new THREE.Vector3(),_gw=new THREE.Vector3(),_gc=new THREE.Vector3();
 // places the player's body and camera during the grab; called from render()
-function grabRender(dt){const g=GRAB,t=g.t,re=sm(0,GT.reach,t),c=sm(.2,.48,t),s0=clamp((t-GT.slam0)/(GT.slam1-GT.slam0),0,1),sl=s0*s0,gb=c*(1-sl),lie=t>GT.slam1?1:sl;
+function grabRender(dt){const g=GRAB,t=g.t,c=sm(.2,.48,t),s0=clamp((t-GT.slam0)/(GT.slam1-GT.slam0),0,1),sl=s0*s0,gb=c*(1-sl),lie=t>GT.slam1?1:sl;
   // body root: standing → hanging from his hands → slammed flat on its back, head towards him
   _gv.set(g.hm.x+g.dir.x*.1,g.hm.y-1.44,g.hm.z+g.dir.z*.1);g.p.lerpVectors(g.p0,_gv,c);
   _gw.set(g.hm.x,0,g.hm.z).addScaledVector(g.dir,1.42);_gw.y=.06;if(t<GT.slam1)g.lie=_gw.clone();
@@ -1509,7 +1508,6 @@ function update(dt){
   if(G.mode==='stand'){spd=run&&!crouch?5.2:3.0;if(lv>.02)spd*=1-.65*clamp(lv/WAIST,0,1);if(deep)spd*=1-.5*clamp((lv-WAIST)/(STAND_MAX-WAIST),0,1);if(G.exhausted&&deep)spd=Math.min(spd,.6);if(crouch)spd*=.45;if(CHEST.held)spd*=run&&!crouch?CARRY.run:CARRY.walk}
   else if(G.mode==='swim'){spd=run&&G.str>.05?2.6:1.8;if(CHEST.held)spd*=CARRY.swim}else spd=.8;
   const sy=Math.sin(G.yaw),cy=Math.cos(G.yaw),vx=(mx*cy+mz*sy)*spd,vz=(-mx*sy+mz*cy)*spd;
-  const mb=(x,z)=>{if(!MON.ready||!MON.obj.visible)return false;const d1=Math.hypot(x-MON.x,z-MON.z);return d1<RAD+.5&&d1<Math.hypot(P.x-MON.x,P.z-MON.z)};
   // move, then push back out of anything we walked into, along the surface: this turns the into-wall part
   // of the step into a smooth glide along it and rounds off corners. Walking straight into a wall eases sideways.
   const ox=P.x,oz=P.z,sdx=vx*dt,sdz=vz*dt,L=Math.hypot(sdx,sdz);
@@ -1618,7 +1616,6 @@ function ratMove(r,dx,dz){const L=Math.hypot(dx,dz);if(L<1e-5)return true;
 // head for a point, routing through cell centres when rock is in the way
 function ratGoto(r,tx,tz,spd,dt){let wx=tx,wz=tz;if(!clearPath(r.x,r.z,tx,tz,.1)){const mc=cellOf(r.x,r.z);if(mc>=0){const c=cellC(mc);if(Math.hypot(c.x-r.x,c.z-r.z)>.3){wx=c.x;wz=c.z}}}
   const dx=wx-r.x,dz=wz-r.z,L=Math.hypot(dx,dz);if(L<.02)return L;const s=Math.min(L,spd*dt);ratMove(r,dx/L*s,dz/L*s);r.spd=s/Math.max(dt,1e-3);return L}
-function ratCellToward(c,D){let b=-1,bd=1e9;for(const n of nbrs(c))if(D[n]>=0&&D[n]<bd){bd=D[n];b=n}return b}
 function pickFlee(r,T){const mc=cellOf(r.x,r.z);if(mc<0)return -1;const tdx=T.x-r.x,tdz=T.z-r.z,td=Math.hypot(tdx,tdz);let best=-1,bs=-1e9;
   for(const n of [mc,...nbrs(mc)]){const c=cellC(n),cx=c.x-r.x,cz=c.z-r.z,cl=Math.hypot(cx,cz);
     const away=Math.hypot(c.x-T.x,c.z-T.z);if(n!==mc&&cl>.3){const t=clamp(((T.x-r.x)*cx+(T.z-r.z)*cz)/(cl*cl),0,1);if(Math.hypot(r.x+cx*t-T.x,r.z+cz*t-T.z)<1.1)continue}   // that way runs into the threat
@@ -1650,14 +1647,14 @@ function updateRats(dt){if(!RATS.list.length)return;RATS.sqT=Math.max(0,RATS.sqT
       else{r.burst-=dt;const pk=r.pk;if(pk.flowC!==pk.cell){pk.flowC=pk.cell;pk.flow=subFlow(Math.floor(pk.tx/2),Math.floor(pk.tz/2))}
         const f=pk.flow?flowTarget(r,pk.flow):null,sp=RC.dart*(.75+.35*Math.sin(r.ph*3));if(f)ratStep(r,f.x,f.z,sp,dt);else ratStep(r,gx,gz,sp,dt);if(r.burst<=0||gd<.25){r.rest=gd<.4?.6+Math.random()*2.2:.15+Math.random()*.9;r.burst=.25+Math.random()*.7}}}
     else if(r.st==='stare'){r.want=Math.atan2(T.x-r.x,T.z-r.z);if(r.sq<=0&&Math.random()<dt*.15){squeak(r.x,r.z,.35);r.sq=3}}
-    else if(r.st==='flee'){const th=T||r.thr;if(T&&r.los){r.thr.x=T.x;r.thr.z=T.z}
+    else if(r.st==='flee'){if(T&&r.los){r.thr.x=T.x;r.thr.z=T.z}
       const mc=cellOf(r.x,r.z);let tx,tz;if(r.fleeCell>=0){const c=cellC(r.fleeCell);tx=c.x+r.ox*.6;tz=c.z+r.oz*.6;if(Math.hypot(tx-r.x,tz-r.z)<.5||(mc===r.fleeCell&&r.stT>.4)){r.fleeCell=pickFlee(r,r.thr)}}
       if(r.fleeCell<0){if(Math.hypot(r.thr.x-r.x,r.thr.z-r.z)>RC.flee){r.st='wander';r.stT=0;r.rest=1;continue}startFlee(r,r.thr)}else ratGoto(r,tx,tz,RC.bolt*(.9+.2*Math.sin(r.ph)),dt);
       const d=Math.hypot(r.thr.x-r.x,r.thr.z-r.z);if(((r.stT>4&&d>RC.calm)||(r.stT>8&&!r.los&&d>RC.calm*.6))&&!(T&&T.d<RC.flee)){r.st='wander';r.stT=0;r.rest=.8+Math.random();if(cellOf(r.x,r.z)>=0){r.pk.cell=cellOf(r.x,r.z);const c=cellC(r.pk.cell);r.pk.tx=c.x;r.pk.tz=c.z;r.pk.t=6+Math.random()*5}}}
     else if(r.st==='dash'){const th=T&&!T.mon?T:r.thr,ax=th.x-r.dash.sx,az=th.z-r.dash.sz,al=Math.hypot(ax,az)||1,ux=ax/al,uz=az/al,px=-uz*r.dash.side,pz=ux*r.dash.side;
       const along=(r.x-th.x)*ux+(r.z-th.z)*uz;   // >0 once we're past them
       const tight=(r.dash.stuck||0)>.5,off=tight?.38:.75,mind=tight?.28:.45;   // no room? brush right past your legs
-      const tx=along<-.2?th.x+px*off-ux*.15:th.x+px*.6+ux*2.2,tz=along<-.2?th.z+pz*off-uz*.15:th.z+pz*.6+uz*2.2,bx=r.x,bz=r.z;
+      const tx=along<-.2?th.x+px*off-ux*.15:th.x+px*.6+ux*2.2,tz=along<-.2?th.z+pz*off-uz*.15:th.z+pz*.6+uz*2.2;
       {const dx=tx-r.x,dz=tz-r.z,L=Math.hypot(dx,dz)||1,st=Math.min(L,RC.bolt*.85*dt);ratMove(r,dx/L*st,dz/L*st);r.spd=RC.bolt*.85}const dd=Math.hypot(r.x-th.x,r.z-th.z);if(dd<mind){const nx=th.x+(r.x-th.x)/dd*mind,nz=th.z+(r.z-th.z)/dd*mind;if(ratFree(nx,nz)){r.x=nx;r.z=nz}}
       r.dash.pt=(r.dash.pt||0)+dt;if(r.dash.pt>.4){if(along-(r.dash.pa??-9)<.12){r.dash.stuck=(r.dash.stuck||0)+.4;if(r.dash.stuck>1.3){r.dash.side=-r.dash.side;r.dash.stuck=.5}}r.dash.pt=0;r.dash.pa=along}
       if(along>1.2||r.stT>4){r.thr={x:th.x,z:th.z};r.st='flee';r.stT=0;r.fleeCell=pickFlee(r,r.thr)}}
@@ -1833,7 +1830,7 @@ const ANG={o:null,on:false,spawned:false,x:0,z:0,y:.62,yaw:0,state:'patrol',stT:
   P_.halo=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(hc),color:0xffcc55,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,transparent:true}));P_.halo.scale.setScalar(.9);bulb.add(P_.halo);
   P_.light=new THREE.PointLight(0xffc860,0,8,1.5);{const L=P_.light;L.castShadow=true;L.shadow.mapSize.set(256,256);L.shadow.camera.near=.1;L.shadow.camera.far=8;L.shadow.bias=-.005;L.shadow.normalBias=.05}bulb.add(P_.light);
   g.traverse(o=>{if(o.isMesh)o.castShadow=false})}
-function angHide(){ANG.on=false;ANG.spawned=false;ANG.o.visible=false;ANG.parts.light.intensity=0;ANG.state='patrol';ANG.red=0}
+function angHide(){ANG.on=false;ANG.spawned=false;ANG.o.visible=false;ANG.parts.light.intensity=0;ANG.state='patrol';ANG.red=0;ANG.rc=false}
 function spawnAngler(nearDist){if(!M)return;const N=M.N,pc=cellOf(P.x,P.z),D=bfsFrom(M,pc>=0?pc:M.start);let best=[],far=0;
   for(let c=0;c<N*N;c++)if(M.foot[c]&&D[c]>far)far=D[c];const want=nearDist!=null?nearDist:Math.max(3,Math.floor(far*.6));
   for(let c=0;c<N*N;c++)if(M.foot[c]&&D[c]>=want&&(nearDist==null||D[c]<=want+1))best.push(c);if(!best.length)for(let c=0;c<N*N;c++)if(M.foot[c]&&D[c]===far)best.push(c);
@@ -1841,9 +1838,9 @@ function spawnAngler(nearDist){if(!M)return;const N=M.N,pc=cellOf(P.x,P.z),D=bfs
   angPickPatrol();ANG.o.visible=true}
 function angPickPatrol(){const N=M.N,cs=[];for(let c=0;c<N*N;c++)if(M.foot[c])cs.push(c);const c=cs[Math.floor(Math.random()*cs.length)],p=cellC(c);ANG.tx=p.x;ANG.tz=p.z}
 // how far the player's surface noise carries this frame (0 when silent or underwater)
-function surfaceNoise(){const lv=G.level;if(lv<.3)return 0;const under=camY<lv-.02,mv=G.spdNow>.35;let r=0;
+function surfaceNoise(dt){const lv=G.level;if(lv<.3)return 0;const under=camY<lv-.02,mv=G.spdNow>.35;let r=0;
   if(!under){if(G.mode==='swim'||G.mode==='sink')r=mv?(G.spdNow>2.1?ANGC.swimHard:ANGC.swim):ANGC.tread;else if(mv)r=(G.spdNow>3.6||(keys.ShiftLeft||keys.ShiftRight)?ANGC.wadeRun:ANGC.wade)*clamp(lv/WAIST,.4,1.2)}
-  if(G.wasUnder&&!under)G.splashT=.35;G.wasUnder=under;if(G.splashT>0){G.splashT-=1/60;r=Math.max(r,ANGC.splash)}
+  if(G.wasUnder&&!under)G.splashT=.35;G.wasUnder=under;if(G.splashT>0){G.splashT-=dt;r=Math.max(r,ANGC.splash)}
   if(NET.on&&!under)r=Math.max(r,VO.r,parNoise());   // your voice (and the parrot's) above water
   return r}
 function angStep(tx,tz,spd,dt){const dx=tx-ANG.x,dz=tz-ANG.z,L=Math.hypot(dx,dz);if(L<.05)return L;let want=Math.atan2(dx,dz),da=want-ANG.yaw;da=Math.atan2(Math.sin(da),Math.cos(da));
@@ -1864,7 +1861,7 @@ function updateAngler(dt){if(NET.on&&!NET.host&&!(DEATH.on&&DEATH.kind==='angler
   if(!ANG.on)return;const sw=NET.on&&NET.host&&!(DEATH.on&&DEATH.kind==='angler')&&ANG.state!=='chomp'?netSwapIn(netPick(ANG.x,ANG.z)):false;ANG.stT+=dt;ANG.gcd=Math.max(0,ANG.gcd-dt);const lv=G.level;
   if(ANG.state!=='chomp'){
     // hearing: only what breaks or churns the surface, and rock muffles it
-    const r=NET.on?(NET.tgt?NET.tgt.st.sn||0:G.sn||0):surfaceNoise(),d=Math.hypot(P.x-ANG.x,P.z-ANG.z),eff=r*(d<r&&clearPath(ANG.x,ANG.z,P.x,P.z,.2)?1:.65);ANG.hearR=r;ANG.hearD=d;
+    const r=NET.on?(NET.tgt?NET.tgt.st.sn||0:G.sn||0):surfaceNoise(dt),d=Math.hypot(P.x-ANG.x,P.z-ANG.z),eff=r*(d<r&&clearPath(ANG.x,ANG.z,P.x,P.z,.2)?1:.65);ANG.hearR=r;ANG.hearD=d;
     if(r>0&&d<eff&&!DEATH.on){ANG.tx=P.x+(Math.random()-.5)*1.2;ANG.tz=P.z+(Math.random()-.5)*1.2;ANG.heard=1;if(ANG.state!=='charge'){ANG.state='charge';ANG.stT=0;growl(1)}}else ANG.heard=Math.max(0,ANG.heard-dt*2);
     if(ANG.state==='patrol'){if(angGoto(ANG.tx,ANG.tz,ANGC.patrol,dt)<1.2)angPickPatrol()}
     else if(ANG.state==='charge'){if(angGoto(ANG.tx,ANG.tz,ANGC.charge,dt)<1.1){ANG.state='search';ANG.stT=0;ANG.sx=ANG.x;ANG.sz=ANG.z;ANG.sT=0}}
@@ -1892,7 +1889,7 @@ function anglerPose(dt){const P_=ANG.parts,st=ANG.state,sp=clamp(ANG.spd/Math.ma
   const c=P_.bulbM.color;c.setRGB(1,.83-.65*red,.42-.36*red);P_.halo.material.color.copy(c);P_.halo.scale.setScalar(.85+.25*red+Math.sin(T*(3+9*red))*.08);
   P_.light.color.copy(c);P_.light.shadow.autoUpdate=ANG.on&&Math.hypot(ANG.x-P.x,ANG.z-P.z)<24;P_.light.intensity=(1.5+.9*red)*(1+Math.sin(T*(2+11*red))*.1);
   const fx=Math.sin(ANG.yaw),fz=Math.cos(ANG.yaw);ANG.o.position.set(ANG.x+fx*lunge,ANG.y,ANG.z+fz*lunge);ANG.o.rotation.y=ANG.yaw}
-function startChomp(){if(CHEST.held)chestDrop(false);ANG.state='chomp';ANG.cT=0;ANG.red=1;const fx=Math.sin(ANG.yaw),fz=Math.cos(ANG.yaw);
+function startChomp(){if(CHEST.held)chestDrop(false);ANG.state='chomp';ANG.cT=0;ANG.red=1;ANG.rc=false;
   // swing round to face you
   ANG.yaw=Math.atan2(P.x-ANG.x,P.z-ANG.z);Object.assign(DEATH,{on:true,kind:'angler',t:0,x0:P.x,z0:P.z,y0:camY,fade:0,hit:false});G.view='fp';MB.l=MB.r=false;growl(1.4);G.shake=.5}
 
@@ -1916,7 +1913,7 @@ function deathUpdate(dt){const D=DEATH;D.t+=dt;const t=D.t,lv=G.level;G.t+=dt;G.
 function endGame(won,why){GRAB.on=false;DEATH.on=false;if(!won&&CHEST.held)chestDrop(false);
   G.phase='end';MB.l=MB.r=false;sound(0,400);scratchSound(0);if(document.pointerLockElement)document.exitPointerLock();
   $('hud').hidden=true;$('cur').hidden=true;$('end').hidden=false;
-  const N=M.N;$('endTitle').textContent=won?'You made it out with the treasure':(why||'The tide took you');
+  $('endTitle').textContent=won?'You made it out with the treasure':(why||'The tide took you');
   $('endStats').textContent='';$('netEnd').textContent='';
   const parts=[['Time underground',fmt(G.t)],['Scratched',SCR.len.toFixed(1)+' m of rock'],['Squares explored',G.visited.size+' of '+M.cells]];
   parts.forEach(([k,v],i)=>{const s=document.createElement('span');s.textContent=k+' ';const b=document.createElement('span');b.className='stat';b.textContent=v;$('endStats').append(s,b,document.createTextNode(i<2?'  ·  ':''))});
@@ -1994,7 +1991,7 @@ function render(dt){
     camera.position.copy(EYEV).addScaledVector(_t3v,L)}
   else camera.position.copy(EYEV);
   camera.updateMatrixWorld(true);updateHands(dt);camera.updateMatrixWorld(true);
-  updateSlamDust(dt);const grabbing=GRAB.on||(G.phase==='end'&&GRAB.t>0&&false);
+  updateSlamDust(dt);
   G.cAmt+=((G.crouchOn&&G.phase==='play'?1:0)-G.cAmt)*Math.min(1,dt*8);
   const fpv=!tp,inPlay=G.phase==='play',back=fpv?.06:0;
   const under=camY<G.level-.02&&!GRAB.on&&!GRAB.show;
@@ -2012,7 +2009,7 @@ function render(dt){
   camera.getWorldDirection(_fw);spot.position.copy(_lp);spot.target.position.copy(_lp).addScaledVector(_fw,6);spot.intensity=2.9*rz*(under?.5:1)*fl;spot.distance=under?7:14;}
   if(water){water.position.y=G.level;texWater.offset.set(T*.02,T*.013)}
   if(beam)beam.material.opacity=.13+Math.sin(T*.9)*.03;
-  if(dust){const a=dust.geometry.attributes.position;for(let i=0;i<a.count;i++){let yy=a.getY(i)-.004;if(yy<0)yy=CEIL;a.setY(i,yy)}a.needsUpdate=true}
+  if(dust){const a=dust.geometry.attributes.position;for(let i=0;i<a.count;i++){let yy=a.getY(i)-.24*dt;if(yy<0)yy=CEIL;a.setY(i,yy)}a.needsUpdate=true}
   let oF=oFAt(camera.position.x,camera.position.z);
   G.oF=oF;const far=oF>.003?700:32;if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix()}
   skyG.visible=oF>.003;skyG.position.copy(camera.position);skyMat.uniforms.vis.value=.25+.75*oF;gladeMat.uniforms.vis.value=oF;
@@ -2026,10 +2023,10 @@ function render(dt){
 }
 
 let last=performance.now();
-function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;_ibFr++;
+function frame(now){requestAnimationFrame(frame);const dt=clamp((now-last)/1000,0,.05);last=now;T+=dt;_ibFr++;
   if(G.phase==='play'&&!NET.loading)update(dt);else if(NET.on&&NET.host&&NET.live&&!NET.loading&&(G.phase==='end'||G.phase==='paused'))hostWorld(dt);
   if(NET.on)netTick(dt);
-  else if(G.phase==='menu'){G.yaw=MENUCAM.yaw+Math.sin(T*.21)*.22;G.pitch=.04+Math.sin(T*.37)*.03;camY=EYE+Math.sin(T*.8)*.02;G.level=-.06}
+  if(G.phase==='menu'){G.yaw=MENUCAM.yaw+Math.sin(T*.21)*.22;G.pitch=.04+Math.sin(T*.37)*.03;camY=EYE+Math.sin(T*.8)*.02;G.level=-.06}
   if(G.phase==='crew'){updateViewer(dt);return}
   if(G.phase==='lobby'){updateLobby(dt);return}
   updateOutside();
@@ -2052,7 +2049,7 @@ $('dbgChk').addEventListener('change',()=>{G.debug=$('dbgChk').checked});
 $('testSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSeg('testSeg',+b.dataset.v)});
 $('poseSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;V.pose=b.dataset.p;$('poseSeg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))});
 $('genClose').addEventListener('click',()=>{$('gen').hidden=true});
-addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('gen').hidden)$('gen').hidden=true});
+addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('gen').hidden){$('gen').hidden=true;e.stopImmediatePropagation()}});   // closes the preview only, not the menu under it
 $('gSize').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setSeg('sizeSeg',+b.dataset.v);genChange()});
 $('gForm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setSeg('formSeg',+b.dataset.v);genChange()});
 $('formSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setSeg('formSeg',+b.dataset.v);menuPreview()});
@@ -2066,8 +2063,11 @@ $('gRoute').addEventListener('change',drawGen);
 $('genPlay').addEventListener('click',()=>{if(NET.on&&!NET.host)return;$('gen').hidden=true;audioOn();startGame(readCfg(),true)});
 addEventListener('resize',()=>{if(!$('gen').hidden)drawGen()});
 $('resume').addEventListener('click',e=>{e.stopPropagation();audioOn();lock()});
-$('pause').addEventListener('click',e=>{if(e.target.closest('button'))return;lock()});
-function toMenu(){NET.live=false;G.phase='menu';$('lobby').hidden=true;GRAB.on=GRAB.show=false;$('pause').hidden=true;$('end').hidden=true;$('hud').hidden=true;$('menu').hidden=false;sound(0,400);if(document.pointerLockElement)document.exitPointerLock();setSeg('sizeSeg',G.cfg.N);setSeg('cxSeg',G.cfg.cx);setSeg('shapeSeg',G.cfg.shape??1);setSeg('formSeg',G.cfg.form??1);$('seed').value=G.cfg.seed;menuPreview();if(NET.on)showLobby();else showScr('sMain')}
+// a click on the pause screen steps back in, unless it's on (or a slider drag that began on) one of its controls
+let pauseCtl=false;const isCtl=e=>!!e.target.closest('button,label,input,select');
+$('pause').addEventListener('pointerdown',e=>{pauseCtl=isCtl(e)});
+$('pause').addEventListener('click',e=>{if(pauseCtl||isCtl(e))return;lock()});
+function toMenu(){if(NET.on&&NET.host&&NET.live)netSend({k:'end',r:NET.round},true);NET.live=false;G.phase='menu';$('lobby').hidden=true;GRAB.on=GRAB.show=false;$('pause').hidden=true;$('end').hidden=true;$('hud').hidden=true;$('menu').hidden=false;sound(0,400);if(document.pointerLockElement)document.exitPointerLock();setSeg('sizeSeg',G.cfg.N);setSeg('cxSeg',G.cfg.cx);setSeg('shapeSeg',G.cfg.shape??1);setSeg('formSeg',G.cfg.form??1);$('seed').value=G.cfg.seed;menuPreview();if(NET.on)showLobby();else showScr('sMain')}
 $('quit').addEventListener('click',e=>{e.stopPropagation();if(NET.on)netLeave(NET.host?'You left, and the crew ended with you.':'You left the crew.');toMenu()});
 $('noLockBtn').addEventListener('click',e=>{e.stopPropagation();noLock=true;$('lockNote').hidden=true;audioOn();resume()});
 $('toMenu').addEventListener('click',toMenu);
@@ -2206,7 +2206,6 @@ async function connConnect(asHost){if(NET.on||NET.busy)return;NET.stEl=$(asHost?
     NET.vc=true;NET.busy=false;connClose();NET.stEl=$('lStatus');showLobby();voLocalMic();netSend({k:'hello'},true);
     if(NET.noMic)say('No microphone: you can listen but not talk.');
   }catch(e){if(!live())return;await connAsk('Something went wrong while joining: '+(e&&e.message||e),[BACK]);back()}}
-async function netConnect(asHost){return connConnect(asHost)}
 // the voice room's events: crewmates coming and going, their voices, and anything that breaks once you're in
 function netRoomEvents(R,LK){const E=LK.RoomEvent;
   R.on(E.DataReceived,(payload,p,kind,topic)=>{if(topic==='tw'&&p)netRecv(_dec.decode(payload),p.identity,p.name)});
@@ -2268,9 +2267,9 @@ function netPeer(id,name){let p=NET.peers.get(id);if(!p){p={id,name:name||'Diver
     if(NET.tone&&AC){const o=AC.createOscillator();o.type='sawtooth';o.frequency.value=150+Math.random()*120;const ch=netChain(p);o.connect(ch[0]);ch[0].connect(ch[1]);ch[1].connect(ch[2]);ch[2].connect(AC.destination);o.start();p.osc=o}}
   else if(name&&p.name!==name){p.name=name;if(p.label)netLabel(p)}
   return p}
-function netGone(id){if(NET.on&&!NET.host&&id&&id===NET.hostId){netHostGone();return}const p=NET.peers.get(id);if(!p)return;NET.peers.delete(id);if(p.body)scene.remove(p.body.root);if(p.label)scene.remove(p.label);
-  if(p.els)p.els.forEach(e=>e.remove());if(p.osc)try{p.osc.stop()}catch(e){}if(p.ch)try{p.ch.lfo.stop();p.ch.send.disconnect()}catch(e){}
-  if(NET.host&&NET.chest.h===id){const s=p.st||{};hostChest({k:'drop',x:p.x,z:p.z,y:0,yaw:p.yaw},id)}}
+function netGone(id){if(NET.on&&!NET.host&&id&&id===NET.hostId){netHostGone();return}const p=NET.peers.get(id);if(!p)return;NET.peers.delete(id);if(p.body){scene.remove(p.body.root);disposeTree(p.body.root)}if(p.label){scene.remove(p.label);p.label.material.map.dispose();p.label.material.dispose()}
+  if(p.els)p.els.forEach(e=>e.remove());if(p.osc)try{p.osc.stop()}catch(e){}if(p.ch)try{p.ch.lfo.stop();p.ch.send.disconnect();p.ch.wsend.disconnect()}catch(e){}
+  if(NET.host&&NET.chest.h===id){hostChest({k:'drop',x:p.x,z:p.z,y:0,yaw:p.yaw},id)}}
 function netLabel(p){const c=document.createElement('canvas');c.width=256;c.height=48;const g=c.getContext('2d');g.font='28px Georgia,serif';g.textAlign='center';g.fillStyle='rgba(236,230,216,.9)';g.shadowColor='#000';g.shadowBlur=6;g.fillText(p.name,128,34);
   if(!p.label){p.label=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false}));p.label.scale.set(1.1,.21,1);scene.add(p.label)}
   if(p.label.material.map)p.label.material.map.dispose();p.label.material.map=new THREE.CanvasTexture(c);p.label.material.needsUpdate=true}
@@ -2278,7 +2277,7 @@ function netBody(p){const b=makePirate();b.setFP(false);b.root.traverse(o=>{if(o
   // their lantern lights the rock around them (no shadows: cheap)
   const L=new THREE.PointLight(0xffb866,0,6.5,2);L.position.set(0,.05,0);b.glass.add(L);p.light=L;p.body=b;p.lkA=-1;netLabel(p)}
 const peerOn=p=>p.st&&p.st.r===NET.round&&p.st.a&&performance.now()-p.seen<NETC.timeout*1000;
-function netRender(dt){if(!NET.on){if(PAR.o&&PAR.o.root.visible)PAR.o.root.visible=false;return}const inGame=G.phase==='play'||G.phase==='paused'||G.phase==='end',k=Math.min(1,dt*12);
+function netRender(dt){if(!NET.on){if(PAR.o&&PAR.o.root.visible)PAR.o.root.visible=false;return}const inGame=G.phase==='play'||G.phase==='paused'||G.phase==='end';
   for(const p of NET.peers.values()){const s=p.st,vis=inGame&&peerOn(p);if(inGame&&p.scrQ&&p.ib)scrPlay(p);if(vis&&!p.body)netBody(p);if(!p.body)continue;p.body.root.visible=p.label.visible=vis;p.light.intensity=0;if(!vis)continue;
     const ib=p.ib;ibStep(ib,dt);const d=ibD(ib);
     p.x=ibL(ib,'x');p.z=ibL(ib,'z');p.y=ibL(ib,'y');p.yaw=ibA(ib,'yaw');p.c+=((d.c?1:0)-p.c)*Math.min(1,dt*8);
@@ -2307,6 +2306,7 @@ function netRecv(data,from,name){let m;try{m=JSON.parse(data)}catch(e){return}if
     case 'bye':if(!NET.host&&from===NET.hostId)netHostGone();break;
     case 'host':if(!NET.host){NET.hostId=from;NET.cave=m.cave||''}break;
     case 'start':if(!NET.host)netStartClient(m,from);break;
+    case 'end':if(!NET.host&&from===NET.hostId&&m.r===NET.round)netDiveOver();break;
     case 'w':if(!NET.host&&from===NET.hostId&&m.r===NET.round){NET.wT=m.t;NET.wAt=performance.now();NET.mon=m.m;NET.ang=m.a;ibPush(NET.wib||(NET.wib=ibNew(SMOOTH.monPad)),m)}break;
     case 'kill':if(!NET.host&&from===NET.hostId){NET.kp=null;netKilled(m.kind)}break;
     case 'kp':if(!NET.host&&from===NET.hostId)NET.kp={kind:m.kind,at:performance.now(),sent:NET.kp&&NET.kp.kind===m.kind?NET.kp.sent:0};break;
@@ -2334,17 +2334,20 @@ function scrPlay(p){const Q=p.scrQ;if(!Q||!Q.length)return;const now=performance
 function scrSendAll(q,to,ts){for(let i=0;i<q.length;i+=1200){const o={k:'s',r:NET.round,q:q.slice(i,i+1200)};if(ts)o.ts=ts.slice(i/10,(i+1200)/10);netSend(o,true,to)}}
 function netStartMsg(){return{k:'start',cfg:G.cfg,t:G.t,r:NET.round,c:NET.chest,ph:PAR.st==='fly'?PAR.to:PAR.h}}
 // called from startGame()
-function netOnStart(){if(!NET.on)return;const t0=performance.now();NET.rT0=t0;NET.peers.forEach(p=>{if(p.ch){p.ch.occT=0;p.ch.los=true;p.ch.cells=0}});NET.loading={min:t0+1500,until:t0+9000};$('netLoad').hidden=false;$('netLoadP').textContent='Lighting the lanterns…';NET.ready=false;$('lobby').hidden=true;NET.scrOut=[];NET.scrT=[];NET.scrAll=[];NET.peers.forEach(p=>p.scrQ=null);NET.mon=NET.ang=null;NET.wib=null;NET.wAt=0;NET.loaded=false;NET.tgt=null;
+function netOnStart(){if(!NET.on)return;const t0=performance.now();NET.rT0=t0;NET.peers.forEach(p=>{if(p.ch){p.ch.occT=0;p.ch.los=true;p.ch.cells=0}});NET.loading={min:t0+1500,until:t0+9000};$('netLoad').hidden=false;$('netLoadP').textContent='Lighting the lanterns…';NET.ready=false;$('lobby').hidden=true;NET.scrOut=[];NET.scrT=[];NET.scrAll=[];NET.peers.forEach(p=>p.scrQ=null);NET.mon=NET.ang=null;NET.wib=null;NET.wAt=0;NET.loaded=false;NET.over=false;NET.tgt=null;
   if(NET.host){NET.round++;NET.live=true;NET.chest={h:null,ld:0,mv:0};NET.peers.forEach(p=>p.dyingT=0);parReset(NET.id);netSend(netStartMsg(),true)}
   $('netEnd').textContent=''}
 function netStartClient(m,from){NET.hostId=from;NET.round=m.r;audioOn();startGame(m.cfg,false);G.t=m.t;NET.wT=m.t;NET.wAt=performance.now();
   parReset(m.ph||from);$('seed').value=m.cfg.seed;if(m.c&&(m.c.mv||m.c.h||m.c.ld))chestApply(m.c);else NET.chest=m.c||{h:null,ld:0,mv:0};
   pause();say('Your crew is going in. Click to join them.')}
+// the host went back to the lobby mid-dive: nobody is left to run the monsters and the tide, so the dive ends for everyone
+function netDiveOver(){if(NET.loaded||NET.over)return;NET.over=true;NET.loading=null;$('netLoad').hidden=true;NET.kp=null;
+  if(G.phase==='play'||G.phase==='paused'){$('pause').hidden=true;endGame(false,'The host ended the dive')}else if(G.phase==='end')netOnEnd(false)}
 function netOnEnd(won){if(!NET.on)return;
   if(NET.host){if(won)NET.live=false;
     // the round goes on for the others: free the monsters from the host's own death
     if(MON.state==='grab'&&!MON.rg)toStalk();if(MON.state==='drown'){setState('sit');MON.sitT=SITC.sitTime}if(ANG.state==='chomp'&&!ANG.rc){ANG.state='patrol';angPickPatrol()}}
-  $('netEnd').textContent=won?'':NET.host?'Your crew is still down there. You can listen in, or start a new dive for everyone.':'Your crew is still down there. You can listen in until the host starts the next dive.'}
+  $('netEnd').textContent=won?'':NET.over?'The host went back to the lobby, so the dive is over for everyone. Meet them there for the next one.':NET.host?'Your crew is still down there. You can listen in, or start a new dive. Going back to the lobby ends this dive for everyone.':'Your crew is still down there. You can listen in until the host starts the next dive.'}
 function netKilled(kind){if(G.phase==='paused'){G.phase='play';$('pause').hidden=true}if(G.phase!=='play'||GRAB.on||DEATH.on)return;
   if(kind==='grab')startGrab();else if(kind==='drown')startDrown();else startChomp()}
 function playerMsg(){const a=G.phase==='play'||G.phase==='paused'?1:0;
@@ -2353,7 +2356,7 @@ function playerMsg(){const a=G.phase==='play'||G.phase==='paused'?1:0;
 function worldMsg(){const m=MON.ready?{v:MON.obj.visible?1:0,x:r3(MON.x),z:r3(MON.z),y:r3(MON.y||0),yaw:r3(MON.yaw),st:MON.state,sp:r3(MON.spd),af:r3(MON.af||0),rf:r3(MON.rf||0),sk:r3(MON.sitK||0),lk:r3(MON.look||0),gt:r3(MON.grabT||0)}:null;
   return{k:'w',ts:Math.round(performance.now()),t:r3(G.t),r:NET.round,m,a:{on:ANG.on?1:0,x:r3(ANG.x),z:r3(ANG.z),yaw:r3(ANG.yaw),st:ANG.state,red:r3(ANG.red),cT:r3(ANG.cT||0),sp:r3(ANG.spd||0),hd:r3(ANG.heard||0),hr:r3(ANG.hearR||0)}}}
 function netTick(dt){
-  if(G.phase==='play')G.sn=surfaceNoise();
+  if(G.phase==='play')G.sn=surfaceNoise(dt);
   voUpdate(dt);parTick(dt);netLoadTick();netHitCheck();
   // the tide clock follows the host's
   if(!NET.host&&NET.wAt&&(G.phase==='play'||G.phase==='paused')&&!DEATH.on&&!GRAB.on){const tgt=NET.wT+(performance.now()-NET.wAt)/1000,e=tgt-G.t;if(Math.abs(e)>1.5)G.t=tgt;else G.t+=e*Math.min(1,dt*2)}
@@ -2372,7 +2375,7 @@ function netHitCheck(){const o=NET.kp;if(!o||NET.host)return;const now=performan
   if(hit&&now-o.sent>120){o.sent=now;netSend({k:'hit',kind:o.kind},true,[NET.hostId])}}
 // the loading screen at the start of a dive: the world waits until every crewmate has built the cave and checked in (or 9 s pass)
 function netLoadTick(){const L=NET.loading;if(!L)return;const now=performance.now();let n=1,ok=1;
-  for(const p of NET.peers.values()){if(now-p.seen>NETC.timeout*1000)continue;n++;if(p.st&&p.st.r===NET.round&&p.st.a)ok++}
+  for(const p of NET.peers.values()){if(now-p.seen>NETC.timeout*1000)continue;n++;if(p.st&&p.st.r===NET.round)ok++}   // someone already lost in this dive counts too
   if(NET.host||NET.round)$('netLoadP').textContent='Lighting the lanterns… '+ok+' of '+n+' divers ready';
   if((now>L.min&&ok>=n)||now>L.until){NET.loading=null;$('netLoad').hidden=true}}
 // the host keeps the cave alive while it is paused or dead
@@ -2432,7 +2435,7 @@ function angFromNet(dt){const ib=NET.wib,s0=NET.ang;if(!s0||!s0.on||!ib||!ib.buf
 
 // ---------- the chest belongs to the host ----------
 function netChestReq(q){if(NET.host)hostChest(q,NET.id);else netSend({k:'creq',q},true)}
-function hostChest(q,from){const c=NET.chest;
+function hostChest(q,from){if(!NET.live)return;const c=NET.chest;
   if(q.k==='pick'){if(c.h||c.ld)return;c.h=from;c.mv=1}
   else if(q.k==='drop'){if(c.h!==from)return;c.h=null;c.x=q.x;c.z=q.z;c.y=q.y;c.yaw=q.yaw}
   else if(q.k==='load'){if(c.h!==from)return;c.ld=1;c.h=null;NET.live=false;netSend(worldMsg(),true)}
@@ -2481,7 +2484,7 @@ function netChain(p){if(p.ch)return p.ch.nodes;const lp=AC.createBiquadFilter();
   const send=AC.createGain(),wsend=AC.createGain();send.gain.value=wsend.gain.value=0;pan.connect(send);send.connect(netVerb());pan.connect(wsend);wsend.connect(netWVerb());
   const lfo=AC.createOscillator();lfo.frequency.value=5.5;const lf=AC.createGain(),lt=AC.createGain();lf.gain.value=lt.gain.value=0;lfo.connect(lf);lf.connect(lp.frequency);lfo.connect(lt);lt.connect(g.gain);lfo.start();
   p.ch={lp,g,pan,send,wsend,lf,lt,lfo,nodes:[lp,g,pan],occT:0,los:true,cells:0};return p.ch.nodes}
-const _nv=new THREE.Vector3(),_bfsN={};
+const _nv=new THREE.Vector3();
 function setPos(n,x,y,z){if(n.positionX){n.positionX.value=x;n.positionY.value=y;n.positionZ.value=z}else n.setPosition(x,y,z)}
 // how far out of the cave a spot is: 0 inside, 1 out by the boat
 function oFAt(x,z){if(!MOUTH)return 0;loc(x,z);if(LU>=30||Math.abs(LV)>=16)return 0;const dIn=LU>-1?-LU:-LU+(Math.max(-LU,oDistAt(x,z))+LU)*clamp((-1-LU)/2,0,1),t=clamp((9-dIn)/8,0,1);return t*t*(3-2*t)}
@@ -2514,7 +2517,7 @@ function netAudio(dt){if(!AC)return;const L=AC.listener,cp=camera.position;camer
     else if(inCave){setPos(c.pan,p.x,p.y,p.z);const d=Math.hypot(p.x-P.x,p.z-P.z);
       c.occT-=dt;if(c.occT<=0){c.occT=.2;c.los=d<VOX.range&&clearPath(P.x,P.z,p.x,p.z,.05);
         // how many cells of tunnel the voice has to travel round: each corner dims and dulls it, and the long way round counts as distance
-        const pc=cellOf(p.x,p.z);if(myCell>=0&&pc>=0){if(_bfsN.c!==myCell||_bfsN.m!==M){_bfsN.c=myCell;_bfsN.m=M;_bfsN.D=bfsFrom(M,myCell)}c.cells=_bfsN.D[pc]>=0?_bfsN.D[pc]:9}else c.cells=c.los?0:2}
+        const pc=cellOf(p.x,p.z);if(myCell>=0&&pc>=0){const n=voiceDist(myCell)[pc];c.cells=n>=0?n:9}else c.cells=c.los?0:2}
       const bends=c.los?0:Math.max(1,c.cells),de=c.los?d:Math.max(d,bends*VOX.cell*.85);
       gain=(de<=VOX.ref?1:Math.pow(VOX.ref/de,1.1))*clamp((VOX.range-de)/(VOX.range*.3),0,1);
       if(bends){f=clamp(1300/Math.pow(bends,1.4),220,1300);gain*=bends>VOX.maxBends?0:.55*Math.pow(.45,bends-1)}
@@ -2838,7 +2841,7 @@ function parRender(dt){const o=PAR.o,show=NET.on&&NET.round>0&&PAR.st!=='off'&&(
     R.getWorldQuaternion(_pq);_pq2.premultiply(_pq.invert());o.head.quaternion.slerp(_pq2,Math.min(1,k))}}
 
 // ---------- menus: main, solo, host, join, controls; the crew lobby; the pirate's colours ----------
-function saveNet(o){let s={};try{s=JSON.parse(localStorage.getItem('tidewater-net')||'{}')||{}}catch(e){}Object.assign(s,o);try{localStorage.setItem('tidewater-net',JSON.stringify(s))}catch(e){}}
+function saveNet(o){const s=Object.assign(netSaved(),o);try{localStorage.setItem('tidewater-net',JSON.stringify(s))}catch(e){}}
 function myName(){const el=[...document.querySelectorAll('.nameIn')].find(e=>e.offsetParent)||$('hName');return(el.value.trim().replace(/[^\w\- ]/g,'').slice(0,20))||'Diver'}
 document.querySelectorAll('.nameIn').forEach(el=>el.addEventListener('input',()=>{document.querySelectorAll('.nameIn').forEach(o=>{if(o!==el)o.value=el.value});saveNet({name:el.value.trim()})}));
 function showScr(id){if(G.phase!=='menu'&&G.phase!=='lobby')return;G.phase='menu';$('lobby').hidden=true;$('menu').hidden=false;
@@ -2848,15 +2851,15 @@ function showScr(id){if(G.phase!=='menu'&&G.phase!=='lobby')return;G.phase='menu
 document.querySelectorAll('#menu [data-go]').forEach(b=>b.addEventListener('click',()=>{$('mainNote').textContent='';showScr(b.dataset.go)}));
 document.querySelectorAll('#menu .back').forEach(b=>b.addEventListener('click',()=>{if(NET.on)showLobby();else showScr('sMain')}));
 addEventListener('keydown',e=>{if(e.code==='Escape'&&G.phase==='menu'&&$('gen').hidden&&$('sMain').hidden){if(NET.on)showLobby();else showScr('sMain')}});
-async function copyText(t,btn){try{await navigator.clipboard.writeText(t);const o=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=o,1400)}catch(e){prompt('Copy the crew code:',t)}}
+async function copyText(t,btn){try{await navigator.clipboard.writeText(t);const o=btn.dataset.label||(btn.dataset.label=btn.textContent);btn.textContent='Copied';clearTimeout(btn._t);btn._t=setTimeout(()=>btn.textContent=o,1400)}catch(e){prompt('Copy the crew code:',t)}}
 $('hCopy').addEventListener('click',()=>copyText($('hCode').textContent,$('hCopy')));
 $('hNew').addEventListener('click',()=>{$('hCode').textContent=newSeed()});
 $('lCopy').addEventListener('click',()=>copyText(NET.code,$('lCopy')));
 $('jPaste').addEventListener('click',async()=>{try{const t=(await navigator.clipboard.readText()).trim();if(t){$('jCode').value=t.slice(0,24);$('jStatus').textContent=''}}catch(e){$('jStatus').textContent='Your browser didn\'t allow pasting. Click the box and press Ctrl+V (Cmd+V on a Mac).';$('jCode').focus()}});
-$('hOpen').addEventListener('click',()=>{if(NET.on){NET.cave=caveDesc();netSend({k:'host',cave:NET.cave},true);showLobby()}else netConnect(true)});
-$('jGo').addEventListener('click',()=>netConnect(false));
-$('jCode').addEventListener('keydown',e=>{if(e.key==='Enter')netConnect(false)});
-$('lLeave').addEventListener('click',netLeave);
+$('hOpen').addEventListener('click',()=>{if(NET.on){NET.cave=caveDesc();netSend({k:'host',cave:NET.cave},true);showLobby()}else connConnect(true)});
+$('jGo').addEventListener('click',()=>connConnect(false));
+$('jCode').addEventListener('keydown',e=>{if(e.key==='Enter')connConnect(false)});
+$('lLeave').addEventListener('click',()=>netLeave());
 $('lCustom').addEventListener('click',openCrew);
 $('lCaveBtn').addEventListener('click',()=>{G.phase='menu';showScr('sHost')});
 $('lReady').addEventListener('click',()=>{NET.ready=!NET.ready;NET.sT=0;lobbyUI()});
@@ -2883,7 +2886,7 @@ function lobbyUI(){if(G.phase!=='lobby')return;const R=lobbyRoster(),ul=$('lList
 // the lobby scene: everyone's pirate in a row, lanterns up when ready
 const LOB={g:new THREE.Group(),bodies:new Map(),uiT:0};vScene.add(LOB.g);
 function updateLobby(dt){V.t+=dt;const R=lobbyRoster(),n=R.length,keep=new Set(R.map(x=>x.id));
-  for(const [id,b] of LOB.bodies)if(!keep.has(id)){LOB.g.remove(b.p.root);b.tag.remove();LOB.bodies.delete(id)}
+  for(const [id,b] of LOB.bodies)if(!keep.has(id)){LOB.g.remove(b.p.root);disposeTree(b.p.root);b.tag.remove();LOB.bodies.delete(id)}
   R.forEach((x,i)=>{let b=LOB.bodies.get(x.id);if(!b){const p=makePirate();p.setFP(false);const tag=document.createElement('div');tag.className='ltag';tag.append(document.createElement('b'),document.createElement('span'));$('lTags').append(tag);LOB.g.add(p.root);b={p,tag,key:'',ph:Math.random()*6};LOB.bodies.set(x.id,b)}
     const key=[x.name,x.rd,x.lk,x.host,x.inGame,x.ld,x.nv].join('|');if(b.key!==key){b.key=key;b.p.look(x.lk);b.tag.firstChild.textContent=x.name;b.tag.lastChild.textContent=lobbyTag(x);b.tag.lastChild.className=x.rd?'on':''}
     const px=(i-(n-1)/2)*1.2;b.p.root.position.set(px,0,0);b.p.root.rotation.set(0,Math.sin(V.t*.35+b.ph)*.3,0);
@@ -2907,7 +2910,7 @@ function openCrew(){G.phase='crew';$('menu').hidden=true;$('lobby').hidden=true;
 function crewSw(){const box=$('cSw');if(!box.children.length)LOOKS.forEach((L,i)=>{const b=document.createElement('button');b.style.background='linear-gradient(135deg,#'+L.coat.toString(16).padStart(6,'0')+' 62%,#'+L.sash.toString(16).padStart(6,'0')+' 62%)';b.title=L.n;b.setAttribute('aria-label',L.n);
     b.addEventListener('click',()=>{LOOK=i;saveNet({look:i});VP.look(i);ME.look(i);crewSw()});box.append(b)});
   [...box.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===LOOK)));$('cLookName').textContent='· '+LOOKS[LOOK].n}
-{let s={};try{s=JSON.parse(localStorage.getItem('tidewater-net')||'{}')||{}}catch(e){}
+{const s=netSaved();
   NET.vol=s.vol||{};SELF.on=s.echo===true;   // off until they tick it: on speakers it can leak back into the mic
   $('echoChk').addEventListener('change',e=>{SELF.on=e.target.checked;saveNet({echo:SELF.on})});document.querySelectorAll('.nameIn').forEach(el=>el.value=s.name||'');$('jCode').value=_nq.get('crew')||'';if(_nq.get('crew'))setTimeout(()=>showScr('sJoin'),0)}
 
