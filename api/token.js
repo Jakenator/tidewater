@@ -7,7 +7,8 @@ const clean = (s, max) => String(s || '').replace(/[^\w\- ]/g, '').trim().slice(
 const MAX_CREW = 8; // keep in step with NETC.max in index.html
 
 export default async function handler(req, res) {
-  const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;
+  // trim: a value pasted into Vercel with a stray space or newline signs tokens LiveKit rejects as "invalid token"
+  const [LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET] = ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'].map(k => (process.env[k] || '').trim());
   if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) {
     res.status(500).json({ error: 'LiveKit env vars are not set on the server' });
     return;
