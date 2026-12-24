@@ -17,7 +17,9 @@ function throat(d,sr,o){const n=d.length;let p1=0,p2=0,ps=0,jt=0;const j=lpf(o.j
   for(let i=0;i<n;i++){const t=i/sr;jt=j(nz())*(o.jit||.1)*9;const f=o.f(t)*(1+jt);p1+=f/sr;p2+=f*(o.twoR||1.19)/sr;ps+=f*.5/sr;
     const saw=x=>{x-=Math.floor(x);return Math.pow(1-x,3)*2.2-.55},a=o.a(t);let s=saw(p1)+(o.two||0)*saw(p2)+(o.sub||0)*saw(ps)+(o.breath||.1)*br(nz())*2.2;
     s*=a*(1-o.rough[1]*(.5+.5*Math.sin(TAU*o.rough[0]*t+3*Math.sin(t*31))));const op=o.open?o.open(t):1;let y=0;for(let k=0;k<R.length;k++)y+=R[k](s,o.form[k][0]*(k<2?.72+.28*op:1))*o.form[k][2];
-    y=y*(o.gain||6)+s*(o.dry||.1);y-=hp(y)*.8;d[i]=Math.tanh(y*(o.drive||2))}}
+    y=y*(o.gain||6)+s*(o.dry||.1);y-=hp(y)*.8;d[i]=y}
+  // even it out before it's pushed: how hard drive bites no longer depends on the resonances, so it stays a voice and not a buzzer
+  let e=0,m=0;for(let i=0;i<n;i++){const v=d[i]*d[i];e+=v;if(v>1e-9)m++}const g=.3*(o.drive||2)/Math.sqrt(e/Math.max(1,m)+1e-12);for(let i=0;i<n;i++)d[i]=Math.tanh(d[i]*g)}
 // ---------- the library: name -> [seconds, how many versions, loudness, fill(d,sr)] ----------
 const LIB={
   // a hard claw on steel plate: a bright click, a short ring, and the plate answering underneath
@@ -28,17 +30,17 @@ const LIB={
   // "heard something": a rough, rising two-or-three-beat caw
   caw:[1.25,4,.95,(d,sr)=>{const b=rnd(.92,1.1),three=Math.random()<.5,S=three?[[0,.2],[.26,.2],[.54,.42]]:[[0,.24],[.36,.5]];const at=t=>{for(const [s,l] of S)if(t>=s&&t<s+l)return[(t-s)/l,l];return null};
     throat(d,sr,{f:t=>{const q=at(t);return q?b*(270+190*Math.sin(Math.min(1,q[0]*1.25)*Math.PI*.8)-70*q[0]):250},a:t=>{const q=at(t);return q?Math.min(1,q[0]*q[1]/.018)*Math.pow(1-q[0],.55):0},open:t=>{const q=at(t);return q?Math.sin(Math.min(1,q[0]*1.4)*Math.PI):0},
-      form:[[880,170,1],[1720,240,.8],[3050,420,.5]],rough:[38,.55],sub:.7,breath:.35,jit:.13,gain:7,drive:2.6})}],
+      form:[[880,170,1],[1720,240,.8],[3050,420,.5]],rough:[38,.55],sub:.7,breath:.35,jit:.13,gain:7,drive:1.25})}],
   // "sees you": the screech. A yelp that rips upward, two voices that clash, fluttering at the rate ears find hardest to bear
   screech:[1.75,3,1,(d,sr)=>{const b=rnd(.94,1.08),f=curve([[0,520*b],[.09,980*b],[.24,1840*b],[.62,1720*b],[.95,1980*b],[1.25,1320*b],[1.6,560*b]]);
-    throat(d,sr,{f:t=>f(t)*(1+.035*Math.sin(TAU*11*t)),a:t=>Math.min(1,t/.02)*(t<1.15?1:Math.exp(-(t-1.15)/.14)),open:t=>Math.min(1,t/.2),form:[[1500,300,1],[2950,420,1],[4700,700,.75],[760,200,.35]],rough:[57,.72],two:.8,twoR:1.187,sub:.55,breath:.75,breathF:9000,jit:.16,jf:120,gain:5,dry:.22,drive:3.4});
+    throat(d,sr,{f:t=>f(t)*(1+.035*Math.sin(TAU*11*t)),a:t=>Math.min(1,t/.02)*(t<1.15?1:Math.exp(-(t-1.15)/.14)),open:t=>Math.min(1,t/.2),form:[[1500,300,1],[2950,420,1],[4700,700,.75],[760,200,.35]],rough:[57,.72],two:.8,twoR:1.187,sub:.55,breath:.75,breathF:9000,jit:.16,jf:120,gain:5,dry:.22,drive:2.3});
     const c=curve([[0,90],[.2,170],[1.2,120],[1.7,70]]);let p=0;const l=lpf(900,sr);for(let i=0;i<d.length;i++){const t=i/sr;p+=c(t)/sr;d[i]=d[i]*.9+l(Math.sign(Math.sin(TAU*p)))*.28*Math.min(1,t/.05)*Math.exp(-Math.max(0,t-1.1)/.15)}}],
   // starting a hunt: a short bark down in the chest
-  bark:[.7,3,.9,(d,sr)=>{const b=rnd(.9,1.1);throat(d,sr,{f:t=>b*(150+130*Math.exp(-t*7)),a:t=>env(t,.012,.12,.11),open:t=>Math.exp(-t*4),form:[[620,150,1],[1240,200,.8],[2600,400,.4]],rough:[31,.6],sub:.9,breath:.5,jit:.16,gain:8,drive:3})}],
+  bark:[.7,3,.9,(d,sr)=>{const b=rnd(.9,1.1);throat(d,sr,{f:t=>b*(150+130*Math.exp(-t*7)),a:t=>env(t,.012,.12,.11),open:t=>Math.exp(-t*4),form:[[620,150,1],[1240,200,.8],[2600,400,.4]],rough:[31,.6],sub:.9,breath:.5,jit:.16,gain:8,drive:1.4})}],
   // throat clicks, the sound it makes while it thinks
   chitter:[1.1,4,.7,(d,sr)=>{const r1=reso(720,110,sr),r2=reso(1480,160,sr),r3=reso(2700,300,sr),n=8+Math.floor(Math.random()*6),at=[];let t0=.02;for(let i=0;i<n;i++){at.push(t0);t0+=rnd(.038,.052)*(1+i*.055)}
     let k=0;for(let i=0;i<d.length;i++){const t=i/sr;let x=0;while(k<n&&t>=at[k])k++;const u=k?t-at[k-1]:1;x=(nz()*.6+1)*Math.exp(-u/.0022)*(.55+.45*Math.sin(k*1.7));d[i]=Math.tanh((r1(x)*1+r2(x)*.9+r3(x)*.5)*26)}}],
-  snarl:[1.3,3,.95,(d,sr)=>{const b=rnd(.9,1.1);throat(d,sr,{f:t=>b*(74+34*Math.sin(t*4)),a:t=>env(t,.06,.5,.25),open:t=>.5+.5*Math.sin(t*7),form:[[480,120,1],[1050,180,.9],[2300,380,.5]],rough:[27,.8],sub:.5,breath:.9,jit:.2,gain:9,drive:3})}],
+  snarl:[1.3,3,.95,(d,sr)=>{const b=rnd(.9,1.1);throat(d,sr,{f:t=>b*(74+34*Math.sin(t*4)),a:t=>env(t,.06,.5,.25),open:t=>.5+.5*Math.sin(t*7),form:[[480,120,1],[1050,180,.9],[2300,380,.5]],rough:[27,.8],sub:.5,breath:.9,jit:.2,gain:9,drive:1.4})}],
   sniff:[.9,3,.55,(d,sr)=>{const a=reso(1300,500,sr),b=reso(2900,900,sr);for(let i=0;i<d.length;i++){const t=i/sr,q=(t%.3)/.3,e=t<.85?Math.pow(Math.sin(Math.min(1,q*1.5)*Math.PI),2):0,x=nz()*e;d[i]=a(x)*5+b(x)*3}}],
   // claws dragged down a steel door
   scratch:[.62,5,.9,(d,sr)=>{const n=3,R=[];for(let k=0;k<n;k++)R.push([reso(rnd(1700,2600),50,sr),reso(rnd(3300,5200),80,sr),rnd(.0,.04),rnd(60,130)]);const l=rnd(.3,.45);for(let i=0;i<d.length;i++){const t=i/sr;let v=0;for(const [a,b,s,g] of R){const u=t-s;if(u<0||u>l)continue;const e=Math.sin(Math.PI*u/l),x=nz()*e*(.35+.65*Math.pow(Math.abs(Math.sin(TAU*g*u)),5));v+=a(x,1900+700*u/l)*9+b(x)*7}d[i]=v+Math.sin(TAU*120*t)*Math.exp(-t/.04)*.3}}],

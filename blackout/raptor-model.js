@@ -101,10 +101,10 @@ function makeRaptor(){const o=new THREE.Group(),bones=RBN.map(n=>{const b=new TH
     R.sacT-=dt;if(R.sacT<=0){R.sacT=.35+Math.random()*(run>.5?.9:1.9);R.ty=(Math.random()-.5)*(run>.5?.35:1.15);R.tp=(Math.random()-.5)*.28;R.tr=Math.random()<.4?(Math.random()-.5)*.75:0}
     let wy=st.look!=null?clamp(st.look,-1.25,1.25):R.ty,wp=R.tp,wr=st.look!=null&&sc<.5&&run<.5?(R.tr||.22):R.tr*(1-run);if(sc>.3){wp=-.1;wr=Math.sin(t*31)*.05}if(dr>.4){wy=Math.sin(t*2.3)*.5;wr=Math.sin(t*1.7)*.5}
     const q=Math.min(1,dt*15);R.hy+=(wy-R.hy)*q;R.hp+=(wp-R.hp)*q;R.hr+=(wr-R.hr)*q;
-    const nod=moving?Math.sin(R.ph*Math.PI*4+.6)*(.05*(1-run)+.02):0,lift=.32*al+.1*sc-1.05*sn-.42*run-.2*ma+.12*dr,comp=-B.hips.rotation.x;
+    const nod=moving?Math.sin(R.ph*Math.PI*4+.6)*(.05*(1-run)+.02):0,lift=.32*al+.1*sc-1.05*sn-.42*run-1.25*ma+.12*dr,comp=-B.hips.rotation.x;
     B.chest.rotation.set(comp*.35+Math.sin(R.breath)*.012-.12*al-.05*sc,R.hy*.1-R.turn*.03,0);
     B.n0.rotation.set(comp*.3-lift*.34+nod,R.hy*.22,0);B.n1.rotation.set(-lift*.34-nod*.5+.1*run+.45*sc*.4,R.hy*.24,R.hr*.2);B.n2.rotation.set(-lift*.3+.1*run+.2*sc,R.hy*.2,R.hr*.25);
-    B.head.rotation.set(comp*.35+lift*.92-nod*.5+R.hp*(1-sn)-.06*al-.34*sc+.25*sn*0+(ma?Math.sin(t*23)*.2*ma:0),R.hy*.28,R.hr*.55+(ma?Math.sin(t*17)*.25*ma:0),'YXZ');
+    B.head.rotation.set(comp*.35+lift*.92-nod*.5+R.hp*(1-sn)-.06*al-.34*sc+.25*sn*0+(ma?Math.sin(t*23)*.13*ma:0),R.hy*.28,R.hr*.55+(ma?Math.sin(t*17)*.25*ma:0),'YXZ');
     // --- jaws, crest, arms
     const chat=mode==='sniff'||(!moving&&al<.2)?Math.max(0,Math.sin(t*9)*Math.sin(t*1.3))*.07:0;ease('jaw',mode==='screech'?.92+Math.sin(t*47)*.06:mode==='caw'||(mode==='alert'&&st.voice)?.5:mode==='maul'?.35+.4*Math.abs(Math.sin(t*13)):run*.16+.03+chat,18,dt);B.jaw.rotation.x=R.jaw;
     ease('crest',Math.max(al,sc,ma,dr*.4,run*.3),8,dt);for(const n of['q0','q1','q2','q3'])B[n].rotation.x=.12-R.crest*1.0+Math.sin(t*21+n.charCodeAt(1))*.03*R.crest;

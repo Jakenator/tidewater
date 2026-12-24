@@ -24,7 +24,10 @@ function render(dt){
   const rz=HS.raise,fl=1+(Math.random()-.5)*.02;handFill.intensity=tp?.5:.22+.5*lightAt(P.x,P.z)+.3*rz;handFill.distance=tp?4:1.3;
   if(tp){ME.glass.getWorldPosition(_lp)}else{glass.getWorldPosition(_lp);if(rz<.9){camera.localToWorld(_lo.set(-.18,-.2,-.4));_lp.lerpVectors(_lo,_lp,rz)}}
   lamp.position.copy(EYEV);lamp.intensity=.1+.32*rz;
-  camera.getWorldDirection(_fw);spot.position.copy(_lp);spot.target.position.copy(EYEV).addScaledVector(_fw,7);spot.intensity=BEAM.on*rz*fl;spot.shadow.autoUpdate=rz>.02;
+  camera.getWorldDirection(_fw);spot.position.copy(_lp);spot.target.position.copy(EYEV).addScaledVector(_fw,7);
+  // your eyes adjust: up close the beam would bleach everything white, so it eases down the nearer the thing you're lighting
+  if(inPlay&&rz>.02){ray.set(EYEV,_fw);ray.far=9;const h=ray.intersectObjects(nearMeshes(),false)[0],d=h?h.distance:9;G.beam=(G.beam||1)+(clamp(.13+d*.12,.17,1)*(1-.45*lightAt(P.x,P.z))-(G.beam||1))*Math.min(1,dt*7)}
+  spot.intensity=BEAM.on*rz*fl*(G.beam||1);spot.shadow.autoUpdate=rz>.02;
   // the air: thick and dark on emergency power, clearer once the lights are on
   const lit=PW.on&&M?clamp((G.t-PW.t0)*POWER.wave/14,0,1):0,A=LG.u.lgA.value;fogDry.density=.052+(.011-.052)*lit;fogDry.color.setRGB(.012+.03*A.x*(1-lit)+.12*lit,.008+.012*A.y*(1-lit)+.135*lit,.008+.135*lit);scene.background.copy(fogDry.color);
   $('fade').style.opacity=DEATH.on?DEATH.fade:0;G.flash=Math.max(0,(G.flash||0)-dt*1.2);

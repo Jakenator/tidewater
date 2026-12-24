@@ -8,7 +8,7 @@ function emitSparks(){}                                   // a marker doesn't sp
 // the pieces of Tidewater the shared voice and crew code looks at. None of them are here
 const GRAB={on:false,show:false},CHEST={held:false},MON={state:'',ready:false},ANG={state:''};
 const DEATH={on:false,t:0,fade:0,r:null};
-const surfaceNoise=()=>0;
+const surfaceNoise=()=>0;G.oF=0;   // oF: how far out in the open air you are. Never, here
 const WALK={run:5.2,walk:3.0,crouch:.45};
 // the run so far. t0: when (on the run's clock) the power came on, and when the gate was started
 const PW={on:false,t0:0},GT={on:false,t0:0},ST={v:0,seen:-1,pend:new Map()};
@@ -86,7 +86,7 @@ function startDeath(r){if(DEATH.on)return;if(G.hide)hideOut();Object.assign(DEAT
 function deathUpdate(dt){const D=DEATH,r=D.r;D.t+=dt;G.t+=dt;G.noise=0;G.spdNow=0;worldTick(dt);
   // it knocks you on your back and stands over you
   const k=sm(0,DT.fall,D.t),want=Math.atan2(-(r.x-P.x),-(r.z-P.z));G.yaw+=_w(want-G.yaw)*Math.min(1,dt*10);G.pitch=clamp(.05+.42*k+Math.sin(D.t*19)*.04*(D.t<1.8?1:0),-1.4,1.4);camY=EYE+(.42-EYE)*k;
-  const d=.98,fx=-Math.sin(G.yaw),fz=-Math.cos(G.yaw);if(!NET.on||NET.host){r.x+=(P.x+fx*d-r.x)*Math.min(1,dt*12);r.z+=(P.z+fz*d-r.z)*Math.min(1,dt*12)}
+  const d=1.62,fx=-Math.sin(G.yaw),fz=-Math.cos(G.yaw);if(!NET.on||NET.host){r.x+=(P.x+fx*d-r.x)*Math.min(1,dt*12);r.z+=(P.z+fz*d-r.z)*Math.min(1,dt*12)}
   r.yaw+=_w(Math.atan2(P.x-r.x,P.z-r.z)-r.yaw)*Math.min(1,dt*12);
   if(D.t>.55&&!D.b1){D.b1=1;sfxMe('snarl',.9)}if(D.t>1.25&&!D.b2){D.b2=1;G.shake=.8;G.flash=1;sfxMe('bite',1)}
   D.fade=sm(1.55,2.4,D.t);if(D.t>=DT.end){D.on=false;D.b1=D.b2=0;endGame(false)}}

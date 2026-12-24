@@ -8,7 +8,7 @@ const RAP={
   door:4,doorJit:1,                           // seconds to work out a closed door, give or take
   huntEvery:[22,45],huntFor:[10,18],          // it breaks into a hunting run by itself this often, for this long (s)
   lose:4.5,search:13,                         // seconds without a sign of you before it starts searching, and how long it searches
-  screech:.95,caw:1.0,pack:20,                // it stands and screams this long before it charges; others this near come running
+  screech:1.35,caw:1.0,pack:20,grace:45,       // (grace: for this long at the start of a run it doesn't drift your way) it stands and screams this long before it charges; others this near come running
   reach:1.25,eye:1.55,r:.36,                  // bite reach, eye height, body radius (m)
 };
 const WAVES={first:1,every:[120,70],max:6,near:12,far:38,by:[1.35,1,.72],cap:[-2,0,2]};
@@ -88,9 +88,9 @@ function rapThink(r,dt,Q){r.stT+=dt;r.look=null;r.voice=false;
   r.dl-=dt;if(r.dl<=0&&!RW.harmless){r.dl=.18;for(const q of Q){if(q.hid||q.n<=0||Math.hypot(q.x-r.x,q.z-r.z)>q.n)continue;const c=standCell(q.x,q.z),m=standCell(r.x,r.z);if(c>=0&&m>=0&&flowTo(c)[m]*.72<=q.n)rapHear(r,q.x+rnd(-1,1),q.z+rnd(-1,1))}}
   if(r.sus>=1&&best&&!['chase','screech'].includes(r.st)){r.tgt=pkey(best);r.lastT=T;rapGo(r,'screech');for(const o of RAPS)if(o!==r&&o.on&&Math.hypot(o.x-r.x,o.z-r.z)<RAP.pack&&['walk','hunt','sniff','search'].includes(o.st)){o.last={x:best.x,z:best.z};o.lastT=T;rapGo(o,'look')}}
   const st=r.st;
-  if(st==='walk'){if(r.goal<0){const near=Q.length&&Math.random()<.5?Q[Math.floor(Math.random()*Q.length)]:null;r.goal=rapGoalNear(r.x,r.z,6,26,near)}if(rapMove(r,dt,RAP.walk)){r.goal=-1;rapGo(r,'sniff')}r.huntT-=dt;if(r.huntT<=0&&r.st==='walk')rapGo(r,'hunt')}
+  if(st==='walk'){if(r.goal<0){const near=Q.length&&G.t>RAP.grace&&Math.random()<.5?Q[Math.floor(Math.random()*Q.length)]:null;r.goal=rapGoalNear(r.x,r.z,6,26,near)}if(rapMove(r,dt,RAP.walk)){r.goal=-1;rapGo(r,'sniff')}r.huntT-=dt;if(r.huntT<=0&&r.st==='walk')rapGo(r,'hunt')}
   else if(st==='sniff'){r.spd=Math.max(0,r.spd-RAP.brake*dt);r.turn=0;if(r.stT>2.6+r.i%3*.7)rapGo(r,'walk')}
-  else if(st==='hunt'){if(r.goal<0){const near=Q.length&&Math.random()<.55?Q[Math.floor(Math.random()*Q.length)]:null;r.goal=rapGoalNear(r.x,r.z,8,30,near)}if(rapMove(r,dt,RAP.hunt))r.goal=-1;r.huntT-=dt;if(r.huntT<=0&&r.st==='hunt')rapGo(r,'walk')}
+  else if(st==='hunt'){if(r.goal<0){const near=Q.length&&G.t>RAP.grace&&Math.random()<.55?Q[Math.floor(Math.random()*Q.length)]:null;r.goal=rapGoalNear(r.x,r.z,8,30,near)}if(rapMove(r,dt,RAP.hunt))r.goal=-1;r.huntT-=dt;if(r.huntT<=0&&r.st==='hunt')rapGo(r,'walk')}
   else if(st==='alert'){r.voice=r.stT<.85;r.spd=Math.max(0,r.spd-RAP.brake*dt);if(r.last){const a=_w(Math.atan2(r.last.x-r.x,r.last.z-r.z)-r.yaw);r.look=a;r.turn=clamp(a*3,-2.6,2.6);r.yaw+=r.turn*dt}if(r.stT>RAP.caw)rapGo(r,'look')}
   else if(st==='look'){if(rapMove(r,dt,RAP.look)||r.stT>16)rapGo(r,'search')}
   else if(st==='screech'){r.spd=Math.max(0,r.spd-RAP.brake*dt);const q=Q.find(q=>pkey(q)===r.tgt);if(q){const a=_w(Math.atan2(q.x-r.x,q.z-r.z)-r.yaw);r.turn=clamp(a*6,-4,4);r.yaw+=r.turn*dt;r.look=a}if(r.stT>RAP.screech)rapGo(r,'chase')}
