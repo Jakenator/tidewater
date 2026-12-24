@@ -1,0 +1,11 @@
+/* Blackout Site: warning amber and alarm red over the shared look in css/game.css */
+:root{--bg:#050606;--ink:#e6ebea;--dim:#9aa5a6;--hot:#f2b01e;--hot2:#ffd070;--sea:#7dffa8;--line:#4a5557}
+h1{font-size:clamp(56px,9vw,112px)}
+.go:hover{background:#ffcb52}
+#prompt{right:auto;left:50%;top:auto!important;bottom:calc(24vh + env(safe-area-inset-bottom,0px));transform:translateX(-50%);letter-spacing:.06em;word-spacing:0;text-align:center;font-size:26px;background:rgba(0,0,0,.45);padding:2px 12px}
+#mStr{color:var(--hot)}
+/* looking out through a locker door */
+#slats{position:fixed;inset:0;pointer-events:none;background:
+  linear-gradient(90deg,#0b1012 0 9%,transparent 9% 91%,#0b1012 91%),
+  linear-gradient(#0b1012 0 24%,transparent 24% 62%,#0b1012 62%),
+  repeating-linear-gradient(transparent 0 4.4vh,#141b1e 4.4vh 6.6vh,#05080a 6.6vh 7.2vh)}

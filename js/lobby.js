@@ -1,7 +1,7 @@
 // Menu screens, the crew lobby and the pirate colours.
 // ---------- menus: main, solo, host, join, controls; the crew lobby; the pirate's colours ----------
 function saveNet(o){const s=Object.assign(netSaved(),o);try{localStorage.setItem('tidewater-net',JSON.stringify(s))}catch(e){}}
-function myName(){const el=[...document.querySelectorAll('.nameIn')].find(e=>e.offsetParent)||$('hName');return(el.value.trim().replace(/[^\w\- ]/g,'').slice(0,20))||'Diver'}
+function myName(){const el=[...document.querySelectorAll('.nameIn')].find(e=>e.offsetParent)||$('hName');return(el.value.trim().replace(/[^\w\- ]/g,'').slice(0,20))||THEME.who}
 document.querySelectorAll('.nameIn').forEach(el=>el.addEventListener('input',()=>{document.querySelectorAll('.nameIn').forEach(o=>{if(o!==el)o.value=el.value});saveNet({name:el.value.trim()})}));
 function showScr(id){if(G.phase!=='menu'&&G.phase!=='lobby')return;G.phase='menu';$('lobby').hidden=true;$('menu').hidden=false;
   document.querySelectorAll('#menu .scr').forEach(e=>e.hidden=e.id!==id);const sl=$(id).querySelector('.slot');if(sl)sl.append($('caveBox'));
@@ -32,7 +32,7 @@ function lobbyRoster(){const now=performance.now(),r=[{id:'me',name:NET.name,lk:
     const noVoice=!!s&&s.vc!==0&&!s.nm&&!p.track&&!NET.local,ld=!s||s.vc===0||(noVoice&&now-p.t0<15000);
     r.push({id:p.id,name:p.name,lk:s&&s.lk||0,rd:!ld&&!!(s&&s.rd),ld,nv:noVoice&&!ld,host:p.id===NET.hostId,inGame:!!s&&!!s.a&&s.r===NET.round&&NET.live})}
   return r}
-function lobbyTag(x){return x.inGame?'in the cave':x.ld?'Loading':(x.rd?'Ready':'Not ready')+(x.nv?' · no voice':'')}
+function lobbyTag(x){return x.inGame?THEME.inGame:x.ld?'Loading':(x.rd?'Ready':'Not ready')+(x.nv?' · no voice':'')}
 function lobbyAllReady(){return lobbyRoster().every(x=>x.rd)}
 function lobbyUI(){if(G.phase!=='lobby')return;const R=lobbyRoster(),ul=$('lList');$('lCode').textContent=NET.code;$('lCave').textContent=NET.cave||'';
   const ids=R.map(x=>x.id).join(',');if(ul.dataset.ids!==ids){ul.dataset.ids=ids;ul.textContent='';
@@ -41,12 +41,12 @@ function lobbyUI(){if(G.phase!=='lobby')return;const R=lobbyRoster(),ul=$('lList
     sw.style.background='#'+LOOKS[x.lk].coat.toString(16).padStart(6,'0');nm.textContent=x.name+(x.me?' (you)':'')+(x.host?' · host':'');rd.className='rd'+(x.rd?' on':'');rd.textContent=lobbyTag(x)});
   $('lReady').setAttribute('aria-pressed',String(!!NET.ready));$('lReady').textContent=NET.ready?'Ready ✓':'Ready';
   const all=R.every(x=>x.rd),hostName=(R.find(x=>x.host)||{}).name;$('lStart').disabled=!all;
-  $('lStatus').textContent=NET.host?(R.length<2?'Waiting for your crew. Send them the code.':all?'Everyone is ready. Start when you like.':'Start opens up once everyone is ready.'):(NET.live?'The dive has already started; you\'ll be pulled in.':'Waiting for '+(hostName||'the host')+' to start the dive.')}
+  $('lStatus').textContent=NET.host?(R.length<2?'Waiting for your crew. Send them the code.':all?'Everyone is ready. Start when you like.':'Start opens up once everyone is ready.'):(NET.live?THEME.started:'Waiting for '+(hostName||'the host')+' to start the '+THEME.round+'.')}
 // the lobby scene: everyone's pirate in a row, lanterns up when ready
 const LOB={g:new THREE.Group(),bodies:new Map(),uiT:0};vScene.add(LOB.g);
 function updateLobby(dt){V.t+=dt;const R=lobbyRoster(),n=R.length,keep=new Set(R.map(x=>x.id));
   for(const [id,b] of LOB.bodies)if(!keep.has(id)){LOB.g.remove(b.p.root);disposeTree(b.p.root);b.tag.remove();LOB.bodies.delete(id)}
-  R.forEach((x,i)=>{let b=LOB.bodies.get(x.id);if(!b){const p=makePirate();p.setFP(false);const tag=document.createElement('div');tag.className='ltag';tag.append(document.createElement('b'),document.createElement('span'));$('lTags').append(tag);LOB.g.add(p.root);b={p,tag,key:'',ph:Math.random()*6};LOB.bodies.set(x.id,b)}
+  R.forEach((x,i)=>{let b=LOB.bodies.get(x.id);if(!b){const p=makeBody();p.setFP(false);const tag=document.createElement('div');tag.className='ltag';tag.append(document.createElement('b'),document.createElement('span'));$('lTags').append(tag);LOB.g.add(p.root);b={p,tag,key:'',ph:Math.random()*6};LOB.bodies.set(x.id,b)}
     const key=[x.name,x.rd,x.lk,x.host,x.inGame,x.ld,x.nv].join('|');if(b.key!==key){b.key=key;b.p.look(x.lk);b.tag.firstChild.textContent=x.name;b.tag.lastChild.textContent=lobbyTag(x);b.tag.lastChild.className=x.rd?'on':''}
     const px=(i-(n-1)/2)*1.2;b.p.root.position.set(px,0,0);b.p.root.rotation.set(0,Math.sin(V.t*.35+b.ph)*.3,0);
     b.p.update(dt,{speed:0,crouch:0,swim:0,lantern:x.rd?1:0,aimW:null,pitch:0,t:V.t+b.ph});b.at=px});
