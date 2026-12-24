@@ -42,7 +42,7 @@ The files in `js/` are plain scripts sharing one scope, loaded in this order by 
 | `facility.js` | The layout generator: corridors, rooms, doors, furniture, lamps, windows, the power room and the gate. Tuning: FCFG, DOOR, GATE, POWER. |
 | `world.js` | Textures, the baked light grid, buildWorld(), doors, windows and glass, collision and pathfinding. |
 | `scientist.js` | The renderer, your hands, flashlight and marker, and the scientist body. |
-| `raptor-model.js` | The raptor: body, skeleton and animation, all made in code. |
+| `raptor-model.js` | The raptor: low-poly body, painted hide, skeleton and animation, all made in code. Colours are in RM. |
 | `raptors.js` | Senses, behaviour, breaking in. Tuning: RAP (speeds, sight, hearing, door time) and WAVES (how often and how many). |
 | `sounds.js` | Every sound, made in code: claws, caw, screech, doors, glass, gate. |
 | `player.js` | Walking, doors, lockers, the breaker, the gate, being caught, and update(). |
