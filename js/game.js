@@ -29,6 +29,14 @@ document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockEl
 document.addEventListener('pointerlockerror',lockFailed);
 addEventListener('blur',()=>{keys={};MB.l=MB.r=false;pause()});
 
+// the keys that belong to this game only (Blackout Site swaps in its own)
+let gameKeys=function(e){
+  if(e.code==='KeyE')chestKey();
+  if(G.debug&&e.code==='KeyT'){if(CHEST.held)chestDrop(true);chestPlace(P.x-Math.sin(G.yaw)*.9,P.z-Math.cos(G.yaw)*.9,G.yaw);say('Debug: the chest is in front of you.')}
+  if(G.debug&&e.code==='KeyM')summonMonster();
+  if(G.debug&&e.code==='KeyF'){spawnAngler(2);say('Debug: the angler is two rooms away.')}
+  if(G.debug&&e.code==='KeyH'){MON.harmless=!MON.harmless;say(MON.harmless?'Debug: the Lamplighter can\'t hurt you.':'Debug: the Lamplighter is dangerous again.')}
+};
 addEventListener('keydown',e=>{
   // take over Space, Tab and Ctrl combos only in a dive (and Tab for a lost diver talking to the parrot): menus and text boxes need them
   if(G.phase==='play'?e.code==='Space'||e.code==='Tab'||e.ctrlKey:e.code==='Tab'&&lostNow())e.preventDefault();
@@ -41,14 +49,10 @@ addEventListener('keydown',e=>{
   // C: a tap toggles crouch, a long hold crouches until it's let go. Ctrl is no longer a crouch key: Ctrl+W (walking) closes the tab in Chrome and the page can't stop it.
   if(e.code==='KeyC'&&!e.repeat&&G.mode==='stand'){G.cDown=performance.now();G.cWas=G.crouch;G.crouch=true}
   if(e.code==='Space'&&!e.repeat)G.swimReq=true;
-  if(e.code==='KeyE'&&!e.repeat)chestKey();
-  if(G.debug&&e.code==='KeyT'&&!e.repeat){if(CHEST.held)chestDrop(true);chestPlace(P.x-Math.sin(G.yaw)*.9,P.z-Math.cos(G.yaw)*.9,G.yaw);say('Debug: the chest is in front of you.')}
   if(e.code==='KeyV'&&!e.repeat)G.view=G.view==='fp'?'tp':'fp';
   if(e.code==='KeyN'&&!e.repeat&&NET.on)netMute();
+  if(!e.repeat)gameKeys(e);
   if(e.code==='Backquote'&&!e.repeat){G.debug=!G.debug;$('dbgChk').checked=G.debug}
-  if(G.debug&&e.code==='KeyM'&&!e.repeat)summonMonster();
-  if(G.debug&&e.code==='KeyF'&&!e.repeat){spawnAngler(2);say('Debug: the angler is two rooms away.')}
-  if(G.debug&&e.code==='KeyH'&&!e.repeat){MON.harmless=!MON.harmless;say(MON.harmless?'Debug: the Lamplighter can\'t hurt you.':'Debug: the Lamplighter is dangerous again.')}
 });
 addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyC'&&G.cDown){const held=performance.now()-G.cDown>300;G.cDown=0;if(G.mode==='stand')G.crouch=held?false:!G.cWas}});
 // a stray Ctrl+W or Ctrl+R mid-dive asks before the tab goes (and, for a host, before the crew ends)

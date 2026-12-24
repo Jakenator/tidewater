@@ -9,7 +9,7 @@ const vFloor=new THREE.Mesh(new THREE.CylinderGeometry(1.9,2.1,.12,14),matFloor)
 {
  const rr=rng(31);for(let i=0;i<9;i++){const a=i/9*7+rr(),rk=new THREE.Mesh(new THREE.DodecahedronGeometry(.25+rr()*.45,0),matRock);rk.position.set(Math.cos(a)*(2.2+rr()*.6),.1,Math.sin(a)*(2.2+rr()*.6));rk.rotation.set(rr()*3,rr()*3,0);vScene.add(rk)}}
 const vWater=new THREE.Mesh(new THREE.CircleGeometry(1.9,20),matWater);vWater.rotation.x=-Math.PI/2;vWater.position.y=1.12;vScene.add(vWater);
-const VP=makePirate();VP.look(LOOK);vScene.add(VP.root);VP.setFP(false);
+const VP=makeBody();VP.look(LOOK);vScene.add(VP.root);VP.setFP(false);
 const V={ang:.55,el:.12,drag:false,lx:0,ly:0,pose:'idle',t:0},_vA=new THREE.Vector3();
 function updateViewer(dt){V.t+=dt;if(!V.drag)V.ang+=dt*.22;const p=V.pose;
   const st={speed:p==='walk'?1.4:p==='run'?4.4:0,crouch:p==='crouch'?1:0,swim:p==='swim'?1:0,lantern:p==='lantern'?1:0,aimW:p==='scratch'?_vA.set(-.18,1.3+Math.sin(V.t*3)*.06,.72+Math.cos(V.t*3)*.04):null,pitch:0,t:V.t};

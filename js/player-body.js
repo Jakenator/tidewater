@@ -60,7 +60,7 @@ const LOOKS=[
   {n:'Sailcloth',coat:0xb8ab8c,sash:0x2e4e74,trim:0x6a5a3a,pants:0x5a4a38,hat:0x3a2c1e,cuff:0x7a6a4e},
   {n:'Ember',coat:0xa04a1a,sash:0x2a2a2a,trim:0xd8b060,pants:0x3a2a1e,hat:0x1a1410,cuff:0x5a2a10}];
 let LOOK=0;try{LOOK=clamp(+(JSON.parse(localStorage.getItem('tidewater-net')||'{}').look)||0,0,LOOKS.length-1)}catch(e){}
-function makePirate(){
+function makeBody(){
   const mat=(c,o)=>new THREE.MeshPhongMaterial(Object.assign({color:c,shininess:6,flatShading:true},o||{}));
   const C={skin:mat(0xc4946f),coat:mat(0x6a2420),trim:mat(0xb89140,{shininess:40}),shirt:mat(0xcbbfa6),sash:mat(0x93302a),belt:mat(0x2a1d13),brass:mat(0xc9a24a,{shininess:50}),
     pants:mat(0x4b4339),boot:mat(0x1d1713,{shininess:20}),cuff:mat(0x3a2b1e),hat:mat(0x1b1715),beard:mat(0x3a2c22),hair:mat(0x2c2219),patch:mat(0x0d0c0b),eye:mat(0xe8e0cc),pupil:mat(0x141210),bone:mat(0xe6dcc6),metal:mat(0x2c2723,{shininess:20})};
@@ -156,7 +156,7 @@ function makePirate(){
   root.rotation.order='YXZ';
   return{root,arms,lan,glass:lg,stone:stn,head,chest,update,setFP:b=>fp.forEach(o=>o.visible=!b),look:i=>{const L=LOOKS[i]||LOOKS[0];for(const k in L)if(C[k])C[k].color.setHex(L[k])}};
 }
-const ME=makePirate();ME.look(LOOK);scene.add(ME.root);ME.setFP(true);ME.root.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
+const ME=makeBody();ME.look(LOOK);scene.add(ME.root);ME.setFP(true);ME.root.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
 camera.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
 
 

@@ -25,7 +25,7 @@ export default async function handler(req, res) {
     const inRoom = await rs.listParticipants(room);
     if (inRoom.length >= MAX_CREW && !inRoom.some(p => p.identity === identity)) {
       res.setHeader('Cache-Control', 'no-store');
-      res.status(409).json({ error: `This crew is full (${MAX_CREW} divers).`, full: true });
+      res.status(409).json({ error: `This crew is full (${MAX_CREW} players).`, full: true });
       return;
     }
   } catch (e) { /* no such room yet, or the check failed: let the voice server decide */ }

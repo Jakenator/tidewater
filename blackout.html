@@ -1,0 +1,177 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Blackout Site</title>
+<meta name="description" content="A first-person survival horror game in a powered-down research facility. Find the power room, turn the lights back on and reach the exit gate while raptors hunt you through the corridors. Play alone or with a crew over voice chat.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="blackout/blackout.css">
+
+<canvas id="gl"></canvas>
+<div id="cur" hidden></div>
+
+<div id="menu" class="ov">
+  <section class="scr" id="sMain">
+    <h1>Blackout Site</h1>
+    <p class="sub">The power is out and the raptors are loose. Find the power room, get the lights back on, and reach the exit gate before there are too many of them.</p>
+    <nav class="mnav">
+      <button class="mbtn" data-go="sSolo">Solo</button>
+      <button class="mbtn" data-go="sHost">Host a crew</button>
+      <button class="mbtn" data-go="sJoin">Join a crew</button>
+      <button class="mbtn" id="crewBtn">Customize your scientist</button>
+      <button class="mbtn" data-go="sKeys">Controls</button>
+      <a class="mbtn other" href="index.html">Play Tidewater <small>the sea cave game</small></a>
+    </nav>
+    <p class="note" id="mainNote"></p>
+    <p class="note" id="touchNote" hidden>This prototype needs a keyboard and mouse.</p>
+  </section>
+  <section class="scr panel" id="sSolo" hidden>
+    <h2>Solo run</h2>
+    <div class="slot"></div>
+    <div class="row"><button class="go" id="go">Enter the facility</button><button class="small back">Back</button></div>
+    <details class="test"><summary>Testing</summary><div class="opt"><span class="lab">Power</span><div class="seg" id="testSeg"><button data-v="0" aria-pressed="true">Off</button><button data-v="1">Already on</button></div></div><label class="chk"><input type="checkbox" id="dbgChk">Raptor debug view (press ` in game)</label></details>
+  </section>
+  <section class="scr panel" id="sHost" hidden>
+    <h2>Host a crew</h2>
+    <div class="opt"><label class="lab" for="hName">Your name</label><input id="hName" class="tin nameIn" maxlength="20" autocomplete="off" spellcheck="false"></div>
+    <div class="opt"><span class="lab">Crew code</span><b class="code" id="hCode"></b><button class="small" id="hCopy">Copy code</button><button class="small" id="hNew">New code</button></div>
+    <p class="sect">The facility</p>
+    <div class="slot"></div>
+    <div class="row"><button class="go" id="hOpen">Open the crew</button><button class="small back">Back</button></div>
+    <p class="note" id="hStatus">Send the crew code to your friends, then open the crew. Voices carry down the corridors, so you'll want a microphone.</p>
+  </section>
+  <section class="scr panel" id="sJoin" hidden>
+    <h2>Join a crew</h2>
+    <div class="opt"><label class="lab" for="jName">Your name</label><input id="jName" class="tin nameIn" maxlength="20" autocomplete="off" spellcheck="false"></div>
+    <div class="opt"><label class="lab" for="jCode">Crew code</label><input id="jCode" class="tin" maxlength="24" autocomplete="off" spellcheck="false"><button class="small" id="jPaste">Paste</button></div>
+    <div class="row"><button class="go" id="jGo">Join</button><button class="small back">Back</button></div>
+    <p class="note" id="jStatus">Ask your host for the crew code. Voices carry down the corridors, so you'll want a microphone.</p>
+  </section>
+  <section class="scr panel" id="sKeys" hidden>
+    <h2>Controls</h2>
+    <div class="keys">
+      <b>W A S D</b><span>Walk</span>
+      <b>Shift</b><span>Run (loud: raptors hear it from far off)</span>
+      <b>C</b><span>Crouch (tap to toggle, hold to crouch until you let go). Quiet, and counters hide you</span>
+      <b>Mouse</b><span>Look</span>
+      <b>Left click</b><span>Flashlight on or off</span>
+      <b>Right click</b><span>Hold to ready the marker</span>
+      <b>Right + left</b><span>Draw on the wall</span>
+      <b>E</b><span>Open or close a door, hide in a locker, use the breaker (hold) and the gate</span>
+      <b>V</b><span>Third-person view (preview)</span>
+      <b>N</b><span>Mute your microphone (in a crew)</span>
+      <b>Tab</b><span>Hold to talk on the radio (in a crew)</span>
+      <b>F8</b><span>Voice check: shows how each crewmate's voice is getting through (in a crew)</span>
+      <b>Esc</b><span>Pause</span>
+    </div>
+    <div class="row"><button class="small back">Back</button></div>
+  </section>
+  <div id="caveBox">
+    <div class="opt"><span class="lab">Facility size</span><div class="seg" id="sizeSeg"><button data-v="1">Small</button><button data-v="2" aria-pressed="true">Medium</button><button data-v="3">Large</button></div></div>
+    <div class="opt"><span class="lab">Danger</span><div class="seg" id="cxSeg"><button data-v="0">Low</button><button data-v="1" aria-pressed="true">Normal</button><button data-v="2">High</button></div></div>
+    <div class="opt"><label class="lab" for="seed">Layout seed</label><input id="seed" autocomplete="off" spellcheck="false"><button class="small" id="reroll">New layout</button></div>
+  </div>
+</div>
+<div id="lobby" class="ov" hidden>
+  <div id="lTags"></div>
+  <div class="lobbypanel">
+    <h2>Crew lobby</h2>
+    <div class="opt"><span class="lab">Crew code</span><b class="code" id="lCode"></b><button class="small" id="lCopy">Copy code</button></div>
+    <p class="desc" id="lCave"></p>
+    <ul id="lList"></ul>
+    <div class="row"><button class="go" id="lReady">Ready</button><button class="go" id="lStart" hidden>Start the run</button></div>
+    <div class="row"><button class="small" id="lCustom">Customize scientist</button><button class="small" id="lCaveBtn" hidden>Change facility</button><button class="small" id="lLeave">Leave crew</button></div>
+    <p class="note" id="lStatus"></p>
+  </div>
+</div>
+
+<div id="lq" hidden></div>
+<div id="conn" class="ov center" hidden><div class="box"><h2 id="connH">Joining the crew</h2><ul id="connL"></ul><p class="note" id="connMsg"></p><div class="row" id="connB"></div></div></div>
+<div id="netLoad" class="ov center" hidden><div class="box"><h2>Into the facility</h2><p id="netLoadP"></p></div></div>
+<div id="fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none"></div>
+<div id="slats" hidden></div>
+<div id="hud" hidden>
+  <div id="netHud"></div>
+  <div id="msg"></div>
+  <div id="meters">
+    <div id="depth"></div>
+    <div class="m" id="mStr" hidden><span>Breaker</span><i><b></b></i></div>
+    <div class="m" id="mBr" hidden><span>Breath</span><i><b></b></i></div>
+    <div id="mVo" hidden><span class="vl">Voice</span><span class="vb"></span></div>
+  </div>
+  <div id="dbg" hidden></div>
+  <div id="prompt"></div>
+  <div id="parHud" hidden></div>
+  <div id="hint"></div>
+</div>
+
+<div id="pause" class="ov center" hidden>
+  <div class="box">
+    <h2>Paused</h2>
+    <p>Click to step back in.</p>
+    <p style="color:var(--dim)">Find the POWER sign, hold E at the breaker, then get to the EXIT gate and start it. Signs above the doors say what's on the other side. Hold right click to ready the marker and press left click to draw on the walls. A shut door stops a raptor for a few seconds while it works out the handle. In the dark they only see a few metres, further if your flashlight is on. Once the lights are on they can see the whole length of a corridor. They hear running from far away and hardly hear you crouched. Crouch behind counters and benches to break their line of sight, or climb into a locker before they've spotted you.</p>
+    <p id="lockNote" hidden style="color:var(--hot2)">Your mouse wasn't captured that time. Wait a moment and click Back inside again. If it keeps slipping, you can play without capturing it.</p>
+    <div id="pVol" hidden><p class="sect">Crew voices</p><ul id="pVolL" class="volL"></ul></div>
+    <label class="chk" id="echoRow" hidden><input type="checkbox" id="echoChk"> I'm wearing headphones: let the corridors echo my own voice</label>
+    <div id="devRow" hidden><p class="sect">Sound devices</p><label class="dev">Microphone <select id="devMic"></select></label><label class="dev" id="devSpkL">Speakers <select id="devSpk"></select></label>
+      <p class="note dn">Bluetooth headphones drop to flat, tinny sound while their own mic is in use. Pick your computer's mic here to keep them in stereo.</p></div>
+    <div class="row"><button class="go" id="resume">Back inside</button><button class="small" id="quit">Leave to menu</button><button class="small" id="noLockBtn">Play without capturing the mouse</button></div>
+  </div>
+</div>
+
+<div id="crew" class="ov" hidden>
+  <div class="crewpanel">
+    <h2>Your scientist</h2>
+    <p class="desc">Drag to turn them. This is the body other players will see, and what you see of yourself when you look down.</p>
+    <div class="seg" id="poseSeg"><button data-p="idle" aria-pressed="true">Idle</button><button data-p="walk">Walk</button><button data-p="run">Run</button><button data-p="crouch">Crouch</button><button data-p="lantern">Flashlight</button><button data-p="scratch">Draw</button></div>
+    <div class="opt" style="margin-top:12px"><label class="lab" for="cName">Name</label><input id="cName" class="tin nameIn" maxlength="20" autocomplete="off" spellcheck="false"></div>
+    <p class="sect">Colours <span id="cLookName" style="color:var(--dim)"></span></p>
+    <div class="swatches" id="cSw"></div>
+    <div class="row"><button class="go" id="crewBack">Done</button></div>
+  </div>
+</div>
+
+<div id="gen" hidden></div>
+
+<div id="end" class="ov center" hidden>
+  <div class="box">
+    <h2 id="endTitle">You got out</h2>
+    <p id="endStats"></p>
+    <p id="netEnd"></p>
+    <p id="ghostNote" hidden></p>
+    <div class="maps">
+      <figure><canvas id="mapYou"></canvas><figcaption>Where you walked.</figcaption></figure>
+      <figure><canvas id="mapTrue"></canvas><figcaption>The way out.</figcaption></figure>
+    </div>
+    <div class="row"><button class="go" id="again">Same layout again</button><button class="small" id="fresh">New layout</button><button class="small" id="toMenu">Menu</button></div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/livekit-client.umd.js"></script>
+<!-- Plain scripts that share one scope, like index.html. Files in js/ are shared with Tidewater; blackout/ is this game's own.
+     The order matters: each file may use what the ones above it set up, and blackout/net.js swaps in this game's parts of js/net.js. -->
+<script src="blackout/theme.js"></script>
+<script src="js/core.js"></script>
+<script src="blackout/scientist.js"></script>
+<script src="blackout/facility.js"></script>
+<script src="blackout/world.js"></script>
+<script src="js/marks.js"></script>
+<script src="js/viewer.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+<script src="blackout/raptor-model.js"></script>
+<script src="blackout/player.js"></script>
+<script src="blackout/sounds.js"></script>
+<script src="blackout/raptors.js"></script>
+<script src="blackout/maps.js"></script>
+<script src="blackout/render.js"></script>
+<script src="blackout/menu.js"></script>
+<script src="js/net.js"></script>
+<script src="js/voice.js"></script>
+<script src="blackout/radio.js"></script>
+<script src="js/lobby.js"></script>
+<script src="blackout/net.js"></script>
+<script src="blackout/main.js"></script>
+
+</body></html>

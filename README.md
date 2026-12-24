@@ -10,8 +10,10 @@ The files in `js/` are plain scripts sharing one scope, loaded in this order by 
 
 | File | What's in it |
 | :-- | :-- |
+| `theme.js` | Tidewater's words and settings for the files both games share. |
 | `core.js` | Constants, small helpers and the maze generator. |
 | `player-body.js` | The renderer and lights, the first-person hands and lantern, and the pirate body everyone wears. |
+| `marks.js` | The scratches on the walls: one growing mesh, shared by the whole crew. |
 | `cave.js` | Textures, noise, the natural-tunnel shape and buildWorld(), which turns a maze into the cave. |
 | `outside.js` | The cove, the rowboat, the ship, the sea and the sky. |
 | `viewer.js` | The "Customize your pirate" viewer, the pixel/dither pass and window resizing. |
@@ -30,6 +32,25 @@ The files in `js/` are plain scripts sharing one scope, loaded in this order by 
 | `parrot.js` | The parrot messenger. Tuning: PARC. |
 | `lobby.js` | Menu screens, the crew lobby and the pirate colours. |
 | `main.js` | Starts the game. Loaded last. |
+
+## Blackout Site (the raptor game)
+`blackout.html` is a second game on the same site: a powered-down facility, sliding doors, raptors. It loads the shared files from `js/` (`core`, `marks`, `viewer`, `audio`, `game`, `net`, `voice`, `lobby`) and its own from `blackout/`, so a fix to voice or crews reaches both games. Its crew codes get a `bs-` prefix on the voice server, so the two games' crews never meet. The `blackout/` files swap out a shared function by assigning over it (`netBody=function...`); a change to a shared file needs a quick check in both games.
+
+| File | What's in it |
+| :-- | :-- |
+| `theme.js` | Words and settings for the shared files. |
+| `facility.js` | The layout generator: corridors, rooms, doors, furniture, lamps, windows, the power room and the gate. Tuning: FCFG, DOOR, GATE, POWER. |
+| `world.js` | Textures, the baked light grid, buildWorld(), doors, windows and glass, collision and pathfinding. |
+| `scientist.js` | The renderer, your hands, flashlight and marker, and the scientist body. |
+| `raptor-model.js` | The raptor: body, skeleton and animation, all made in code. |
+| `raptors.js` | Senses, behaviour, breaking in. Tuning: RAP (speeds, sight, hearing, door time) and WAVES (how often and how many). |
+| `sounds.js` | Every sound, made in code: claws, caw, screech, doors, glass, gate. |
+| `player.js` | Walking, doors, lockers, the breaker, the gate, being caught, and update(). |
+| `radio.js` | The walkie-talkie (Tab). Tuning: RADIO. |
+| `net.js` | What the host sends about raptors, doors, power and the gate. |
+| `maps.js`, `render.js`, `menu.js`, `main.js` | End screen and plans, drawing a frame, menus, startup. |
+
+Debug keys, with the debug view on (`` ` ``): M summon a raptor, H harmless raptors, P power, G jump to the gate.
 
 ## Deploy (Vercel)
 Import the repo with Framework Preset "Other", no build command, output directory = repo root.

@@ -69,12 +69,12 @@ async function connConnect(asHost){if(NET.on||NET.busy)return;NET.stEl=$(asHost?
   const KEEP=['wait','Keep waiting',1],GO=['go','Carry on anyway'],BACK=['back','Back to the menu'];
   try{
     let R=null,LK=null;
-    if(NET.local){NET.id='p'+Math.random().toString(36).slice(2,8);NET.bc=new BroadcastChannel('tw-'+room);
+    if(NET.local){NET.id='p'+Math.random().toString(36).slice(2,8);NET.bc=new BroadcastChannel(THEME.local+room);
       NET.bc.onmessage=e=>{const d=e.data;if(d.to&&!d.to.includes(NET.id))return;netRecv(d.data,d.from,d.name)};connStep('server','ok','local test')}
     else{LK=window.LivekitClient;if(!LK){connStep('pass','fail');await connAsk('The voice library didn\'t load. Reload the page and try again.',[BACK]);return back()}
       // 1. a pass (token) from our own server
       let j=null;for(;;){connStep('pass','wait');let why;
-        try{const r=await withTimeout(fetch('/api/token?room='+encodeURIComponent(room)+'&name='+encodeURIComponent(name)+'&id='+encodeURIComponent(netPid())),12000,'The game server');j=await r.json().catch(()=>({}));
+        try{const r=await withTimeout(fetch('/api/token?room='+encodeURIComponent(THEME.room+room)+'&name='+encodeURIComponent(name)+'&id='+encodeURIComponent(netPid())),12000,'The game server');j=await r.json().catch(()=>({}));
           if(r.ok&&j.token)break;if(j.full){if(!live())return;connStep('pass','fail','crew full');await connAsk(j.error+' Ask the host to start another crew.',[BACK]);return back()}why='The game server couldn\'t hand out a voice pass ('+(j.error||'it answered '+r.status)+').'}
         catch(e){why='Couldn\'t reach the game server. Check your internet connection. ('+(e&&e.message||e)+')'}
         if(!live())return;connStep('pass','fail');if(await connAsk(why,[['retry','Try again',1],BACK])==='back')return back()}
@@ -186,8 +186,8 @@ function ibStep(b,dt){const L=b.buf;if(!L.length||b.fr===_ibFr)return;b.fr=_ibFr
 const lerpS=(a,b,f)=>(a||0)+((b||0)-(a||0))*f,lerpA=(a,b,f)=>{a=a||0;let d=(b||0)-a;d=Math.atan2(Math.sin(d),Math.cos(d));return a+d*f};
 const ibL=(b,k)=>lerpS(b.a[k],b.b[k],b.f),ibA=(b,k)=>lerpA(b.a[k],b.b[k],b.f),ibD=b=>b.f<1?b.a:b.b;
 // ---------- crewmates ----------
-function netPeer(id,name){let p=NET.peers.get(id);if(!p){p={id,name:name||'Diver',st:null,seen:performance.now(),t0:performance.now(),x:0,z:0,y:EYE,yaw:0,c:0,body:null,dyingT:0};NET.peers.set(id,p);
-    if(NET.tone&&AC){const o=AC.createOscillator();o.type='sawtooth';o.frequency.value=150+Math.random()*120;const ch=netChain(p);o.connect(ch[0]);ch[0].connect(ch[1]);ch[1].connect(ch[2]);ch[2].connect(AC.destination);o.start();p.osc=o}}
+function netPeer(id,name){let p=NET.peers.get(id);if(!p){p={id,name:name||THEME.who,st:null,seen:performance.now(),t0:performance.now(),x:0,z:0,y:EYE,yaw:0,c:0,body:null,dyingT:0};NET.peers.set(id,p);
+    if(NET.tone&&AC){const o=AC.createOscillator();o.type='sawtooth';o.frequency.value=150+Math.random()*120;const ch=netChain(p);[o,...ch,AC.destination].reduce((a,b)=>(a.connect(b),b));o.start();p.osc=o}}
   else if(name&&p.name!==name){p.name=name;if(p.label)netLabel(p)}
   return p}
 function netGone(id){if(NET.on&&!NET.host&&id&&id===NET.hostId){netHostGone();return}const p=NET.peers.get(id);if(!p)return;NET.peers.delete(id);if(p.body){scene.remove(p.body.root);disposeTree(p.body.root)}if(p.label){scene.remove(p.label);p.label.material.map.dispose();p.label.material.dispose()}
@@ -196,7 +196,7 @@ function netGone(id){if(NET.on&&!NET.host&&id&&id===NET.hostId){netHostGone();re
 function netLabel(p){const c=document.createElement('canvas');c.width=256;c.height=48;const g=c.getContext('2d');g.font='28px Georgia,serif';g.textAlign='center';g.fillStyle='rgba(236,230,216,.9)';g.shadowColor='#000';g.shadowBlur=6;g.fillText(p.name,128,34);
   if(!p.label){p.label=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false}));p.label.scale.set(1.1,.21,1);scene.add(p.label)}
   if(p.label.material.map)p.label.material.map.dispose();p.label.material.map=new THREE.CanvasTexture(c);p.label.material.needsUpdate=true}
-function netBody(p){const b=makePirate();b.setFP(false);b.root.traverse(o=>{if(o.isMesh){o.receiveShadow=true;o.castShadow=true}});scene.add(b.root);
+function netBody(p){const b=makeBody();b.setFP(false);b.root.traverse(o=>{if(o.isMesh){o.receiveShadow=true;o.castShadow=true}});scene.add(b.root);
   // their lantern lights the rock around them (no shadows: cheap)
   const L=new THREE.PointLight(0xffb866,0,6.5,2);L.position.set(0,.05,0);b.glass.add(L);p.light=L;p.body=b;p.lkA=-1;netLabel(p)}
 const peerOn=p=>p.st&&p.st.r===NET.round&&p.st.a&&performance.now()-p.seen<NETC.timeout*1000;
@@ -218,7 +218,7 @@ function netRender(dt){if(!NET.on){if(PAR.o&&PAR.o.root.visible)PAR.o.root.visib
 function netHud(){if(!NET.on){$('netHud').textContent='';return}const L=['Crew "'+NET.code+'"'+(NET.host?' · you host':'')];
   L.push(NET.name+' (you)'+(NET.muted||NET.noMic?' · mic off [N]':VO.loud?' · loud':NET.talk?' · talking':'')+(PAR.h===NET.id&&PAR.st!=='off'?' · parrot':''));
   for(const p of NET.peers.values()){const sp=NET.room&&NET.room.remoteParticipants.get(p.id),dead=p.st&&p.st.r===NET.round&&!p.st.a&&G.phase!=='menu';
-    L.push(p.name+(p.id===NET.hostId?' (host)':'')+(dead?' · lost':'')+(sp&&sp.isSpeaking&&!dead?' · talking':'')+(PAR.h===p.id&&PAR.st!=='off'?' · parrot':''))}
+    L.push(p.name+(p.id===NET.hostId?' (host)':'')+(dead?(p.st.ex?' · out':' · lost'):'')+(sp&&sp.isSpeaking&&!dead?' · talking':'')+(PAR.h===p.id&&PAR.st!=='off'?' · parrot':''))}
   $('netHud').textContent=L.join('\n')}
 
 // ---------- messages ----------
@@ -239,6 +239,7 @@ function netRecv(data,from,name){let m;try{m=JSON.parse(data)}catch(e){return}if
     case 'pa':clipRecv(m,from);break;
     case 'pf':case 'pn':case 'pg':case 'ph':parRecv(m,from);break;
     case 's':if(m.r===NET.round&&(G.phase==='play'||G.phase==='paused'||G.phase==='end'))scrRecv(m.q,m.ts,p);break;
+    default:if(typeof netGameMsg==='function')netGameMsg(m,from,p);   // messages only one game uses
   }}
 // ---------- scratches: everyone's marks on the rock are shared ----------
 // each segment is 10 numbers: a.xyz, b.xyz, normal.xyz, half-width. The host keeps the whole round's marks for late joiners.
@@ -257,7 +258,7 @@ function scrPlay(p){const Q=p.scrQ;if(!Q||!Q.length)return;const now=performance
 function scrSendAll(q,to,ts){for(let i=0;i<q.length;i+=1200){const o={k:'s',r:NET.round,q:q.slice(i,i+1200)};if(ts)o.ts=ts.slice(i/10,(i+1200)/10);netSend(o,true,to)}}
 function netStartMsg(){return{k:'start',cfg:G.cfg,t:G.t,r:NET.round,c:NET.chest,ph:PAR.st==='fly'?PAR.to:PAR.h}}
 // called from startGame()
-function netOnStart(){if(!NET.on)return;const t0=performance.now();NET.rT0=t0;NET.peers.forEach(p=>{if(p.ch){p.ch.occT=0;p.ch.los=true;p.ch.cells=0}});NET.loading={min:t0+1500,until:t0+9000};$('netLoad').hidden=false;$('netLoadP').textContent='Lighting the lanterns…';NET.ready=false;$('lobby').hidden=true;NET.scrOut=[];NET.scrT=[];NET.scrAll=[];NET.peers.forEach(p=>p.scrQ=null);NET.mon=NET.ang=null;NET.wib=null;NET.wAt=0;NET.loaded=false;NET.over=false;NET.tgt=null;
+function netOnStart(){if(!NET.on)return;const t0=performance.now();NET.rT0=t0;NET.peers.forEach(p=>{if(p.ch){p.ch.occT=0;p.ch.los=true;p.ch.cells=0}});NET.loading={min:t0+1500,until:t0+9000};$('netLoad').hidden=false;$('netLoadP').textContent=THEME.loading;NET.ready=false;$('lobby').hidden=true;NET.scrOut=[];NET.scrT=[];NET.scrAll=[];NET.peers.forEach(p=>p.scrQ=null);NET.mon=NET.ang=null;NET.wib=null;NET.wAt=0;NET.loaded=false;NET.over=false;NET.tgt=null;
   if(NET.host){NET.round++;NET.live=true;NET.chest={h:null,ld:0,mv:0};NET.peers.forEach(p=>p.dyingT=0);parReset(NET.id);netSend(netStartMsg(),true)}
   $('netEnd').textContent=''}
 function netStartClient(m,from){NET.hostId=from;NET.round=m.r;audioOn();startGame(m.cfg,false);G.t=m.t;NET.wT=m.t;NET.wAt=performance.now();
@@ -265,7 +266,7 @@ function netStartClient(m,from){NET.hostId=from;NET.round=m.r;audioOn();startGam
   pause();say('Your crew is going in. Click to join them.')}
 // the host went back to the lobby mid-dive: nobody is left to run the monsters and the tide, so the dive ends for everyone
 function netDiveOver(){if(NET.loaded||NET.over)return;NET.over=true;NET.loading=null;$('netLoad').hidden=true;NET.kp=null;
-  if(G.phase==='play'||G.phase==='paused'){$('pause').hidden=true;endGame(false,'The host ended the dive')}else if(G.phase==='end')netOnEnd(false)}
+  if(G.phase==='play'||G.phase==='paused'){$('pause').hidden=true;endGame(false,THEME.hostEnded)}else if(G.phase==='end')netOnEnd(false)}
 function netOnEnd(won){if(!NET.on)return;
   if(NET.host){if(won)NET.live=false;
     // the round goes on for the others: free the monsters from the host's own death
@@ -299,7 +300,7 @@ function netHitCheck(){const o=NET.kp;if(!o||NET.host)return;const now=performan
 // the loading screen at the start of a dive: the world waits until every crewmate has built the cave and checked in (or 9 s pass)
 function netLoadTick(){const L=NET.loading;if(!L)return;const now=performance.now();let n=1,ok=1;
   for(const p of NET.peers.values()){if(now-p.seen>NETC.timeout*1000)continue;n++;if(p.st&&p.st.r===NET.round)ok++}   // someone already lost in this dive counts too
-  if(NET.host||NET.round)$('netLoadP').textContent='Lighting the lanterns… '+ok+' of '+n+' divers ready';
+  if(NET.host||NET.round)$('netLoadP').textContent=THEME.loading+' '+ok+' of '+n+' '+THEME.whoN+' ready';
   if((now>L.min&&ok>=n)||now>L.until){NET.loading=null;$('netLoad').hidden=true}}
 // the host keeps the cave alive while it is paused or dead
 function hostWorld(dt){G.t+=dt;const lv=G.t<G.grace?-.06:Math.min(CEIL+.3,-.06+(G.t-G.grace)*G.rate);G.level=lv;
