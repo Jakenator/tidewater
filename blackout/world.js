@@ -167,7 +167,7 @@ function buildGateFrame(F,at){const g=F.gate,T=at(g.cx|0,g.cz|0).p,rx=g.al?1:0,r
   const P=pile();for(let i=0;i<5;i++){P.box(-1.9,i*.66+.03,-.13,1.9,i*.66+.63,.13,GCOL);P.box(-1.9,i*.66+.26,-.17,1.9,i*.66+.4,.17,0x444c50)}for(const x of[-1.2,0,1.2])P.box(x-.09,0,-.2,x+.09,3.3,.2,0x39403f);for(let i=0;i<14;i++)P.box(-1.9+i*.27,.03,-.19,-1.9+i*.27+.135,.26,.19,i&1?0x1c1c1c:0xd6a01e);
   const m=new THREE.Mesh(P.geo(),matProp);m.castShadow=m.receiveShadow=true;G_.add(m);GATEO.m=m;m.userData.gate=true;
   // outside: a loading apron under a night sky, seen once it's open
-  const sky=new THREE.Mesh(new THREE.PlaneGeometry(26,13),new THREE.MeshBasicMaterial({map:texNight,fog:false}));sky.position.set(g.cx+g.dx*7.6,4.6,g.cz+g.dz*7.6);sky.rotation.y=Math.atan2(-g.dx,-g.dz);world.add(sky);
+  const sky=new THREE.Mesh(new THREE.PlaneGeometry(g.sky*2,13),new THREE.MeshBasicMaterial({map:texNight,fog:false}));sky.position.set(g.cx+g.dx*7.6,4.6,g.cz+g.dz*7.6);sky.rotation.y=Math.atan2(-g.dx,-g.dz);world.add(sky);
   const L=new THREE.PointLight(0x9fc0ff,0,13,1.2);L.position.set(g.cx+g.dx*4,3.2,g.cz+g.dz*4);world.add(L);GATEO.L=L;
   const lm=new THREE.MeshBasicMaterial({color:0x501008});GATEO.lm=lm;for(const s of[-1,1]){const b=new THREE.Mesh(new THREE.BoxGeometry(.24,.16,.2),lm);b.position.set(g.cx+rx*s*1.4-g.dx*.6,3.62,g.cz+rz*s*1.4-g.dz*.6);world.add(b)}
   const pb=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.06),lm);pb.position.set(g.px+DX[f]*.15,1.15,g.pz+DY[f]*.15);pb.rotation.y=DX[f]?Math.PI/2:0;world.add(pb)}
